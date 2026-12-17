@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lava lamp – quick start</title>
+<meta name="description" content="One-page quick start for the lava lamp, with a QR code to the app.">
+<style>
+  /* A printable card: A5 portrait, black on white */
+  @page { size: A5 portrait; margin: 10mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9e4e0; font: 11pt/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1a1416; }
+  .card { width: 128mm; min-height: 180mm; margin: 12mm auto; background: #fff; padding: 9mm 10mm; border-radius: 4mm; box-shadow: 0 2mm 8mm rgba(0,0,0,.15); }
+  h1 { font-size: 19pt; margin: 0 0 1mm; }
+  .sub { color: #6b5f63; margin: 0 0 5mm; }
+  .steps { display: grid; grid-template-columns: 1fr 38mm; gap: 6mm; align-items: center; }
+  ol { margin: 0; padding-left: 5mm; }
+  ol li { margin-bottom: 2.2mm; }
+  .qr { text-align: center; font-size: 8pt; color: #6b5f63; }
+  .qr img { width: 38mm; height: 38mm; display: block; }
+  h2 { font-size: 11.5pt; margin: 6mm 0 2mm; padding-bottom: 1mm; border-bottom: .3mm solid #ddd; }
+  .gestures { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm 5mm; }
+  .gestures div { display: flex; gap: 3mm; align-items: center; }
+  .gestures svg { width: 20mm; height: 20mm; flex: none; }
+  .gestures p { margin: 0; font-size: 9.4pt; line-height: 1.3; }
+  .gestures b { display: block; }
+  .small { font-size: 9pt; color: #4a3f43; }
+  .url { font-family: ui-monospace, Consolas, monospace; font-size: 8.5pt; word-break: break-all; }
+  .print { display: block; margin: 0 auto 10mm; font: inherit; padding: 2.5mm 6mm; border-radius: 3mm; border: 0; background: #ff7a2e; color: #fff; cursor: pointer; }
+  @media print { body { background: #fff; font-size: 9.4pt; } .card { margin: 0; padding: 0; box-shadow: none; width: auto; min-height: 0; } h1 { font-size: 16pt; } .sub { margin-bottom: 3mm; } ol li { margin-bottom: 1.2mm; } h2 { margin: 5mm 0 2.5mm; } .qr img { width: 34mm; height: 34mm; } .print { display: none; } }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Lava lamp</h1>
+  <p class="sub">Quick start – about 2 minutes</p>
+
+  <div class="steps">
+    <ol>
+      <li><b>Plug it in.</b> The lava starts after a few seconds.</li>
+      <li><b>Scan the code</b> with your phone (Chrome or Edge) and press <b>Connect</b>.</li>
+      <li><b>Follow the app.</b> It asks you to touch the lamp once, then helps you connect it to your Wi-Fi.</li>
+    </ol>
+    <div class="qr"><img src="qr-app.svg" alt="QR code to the lava lamp app">christianrasmussen.dk/lavalamp</div>
+  </div>
+  <p class="small"><b>iPhone:</b> Safari has no Bluetooth. Wait 3 minutes after plugging the lamp in, then join the Wi-Fi <b>Lavalamp-Setup</b> in Settings – the app opens by itself.</p>
+
+  <h2>Touch the base</h2>
+  <div class="gestures">
+    <div><span data-ring="one"></span><p><b>Slide one finger</b>Next colour or display</p></div>
+    <div><span data-ring="two"></span><p><b>Turn two fingers</b>or hold one finger 2 s: switch between the lava and the displays</p></div>
+    <div><span data-ring="tap"></span><p><b>Tap</b>A ball of light, or a thermometer on the displays</p></div>
+    <div><span data-ring="taps"></span><p><b>10 quick taps</b>Aquarium on / off</p></div>
+  </div>
+  <p class="small" style="margin-top:4mm">What the displays mean, and everything else, is in the app's <b>Quick guide</b> (menu ☰).</p>
+</div>
+<button class="print" onclick="print()">Print this card</button>
+<script src="lamp.js"></script>
+<script>document.querySelectorAll("[data-ring]").forEach(e => e.replaceWith(sensorRing(e.dataset.ring, 76, true)));</script>
+</body>
+</html>

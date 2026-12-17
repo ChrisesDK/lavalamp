@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lava lamp</title>
+<meta name="description" content="Set up and control the lava lamp.">
+<meta name="theme-color" content="#120d14">
+<link rel="stylesheet" href="style.css">
+<style>
+  [hidden] { display: none !important; }
+  :root { --hdr: 56px; --series-temp: #e76624; --series-led: #00a888; --series-pi: #338ced; }
+  html, body { height: 100%; }
+  body { overflow-x: hidden; }
+  .muted { color: var(--muted); } .small { font-size: .88rem; }
+  .linkish { background: none; border: 0; color: var(--lava-2); font: inherit; cursor: pointer; text-decoration: underline; padding: .35rem; }
+
+  /* top bar */
+  .bar { position: sticky; top: 0; z-index: 20; height: var(--hdr); display: flex; align-items: center; gap: .5rem; padding: 0 .6rem;
+    background: rgba(18,13,20,.9); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  .icon-btn { width: 44px; height: 44px; border: 0; background: none; color: var(--text); font-size: 1.4rem; border-radius: 12px; cursor: pointer; display: grid; place-items: center; }
+  .icon-btn:hover { background: var(--panel-2); }
+  .bar .title { font-weight: 700; display: flex; align-items: center; gap: .5rem; }
+  .bar .title .dot { width: 12px; height: 19px; border-radius: 6px; background: linear-gradient(var(--lava-2), var(--lava)); box-shadow: 0 0 12px var(--lava); }
+  .conn { margin-left: auto; display: inline-flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--muted); padding-right: .4rem; }
+  .conn i { width: 8px; height: 8px; border-radius: 50%; background: #6d5f70; }
+  .conn.on i { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .conn.wait i { background: var(--warn); }
+
+  /* screens */
+  main.app { max-width: 560px; margin: 0 auto; padding: 0 1.1rem; }
+  .fit { height: calc(100vh - var(--hdr)); height: calc(100dvh - var(--hdr)); display: flex; flex-direction: column; align-items: center; text-align: center;
+    padding: 1rem 0 calc(1rem + env(safe-area-inset-bottom)); }
+  .stage { flex: 1 1 auto; min-height: 90px; width: 100%; display: flex; align-items: center; justify-content: center; }
+  .fit h1 { font-size: clamp(1.45rem, 5.5vw, 1.9rem); margin: .8rem 0 .2rem; }
+  .fit .sub { color: var(--muted); margin: 0 0 1rem; max-width: 34ch; }
+  .btn.big { font-size: 1.08rem; padding: .85rem 1.5rem; border-radius: 14px; min-width: 15rem; justify-content: center; }
+  .msg { min-height: 1.4em; margin: .5rem 0 0; color: var(--muted); font-size: .92rem; }
+  .msg.err { color: #ffb0b0; } .msg.ok { color: var(--ok); }
+  .under { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; margin-top: .4rem; }
+  .steps { display: flex; gap: .35rem; justify-content: center; margin-bottom: .2rem; }
+  .steps i { width: 26px; height: 4px; border-radius: 2px; background: var(--panel-2); }
+  .steps i.on { background: var(--lava); }
+
+  /* the lamp drawing scales with the space it gets (--lw = glass width) */
+  .lamp-frame { --lw: 150px; }
+  .lamp-frame canvas { width: var(--lw); height: calc(var(--lw) * 2); border-radius: calc(var(--lw) * .15) / calc(var(--lw) * .08); }
+  .lamp-cap { width: calc(var(--lw) * .85); height: calc(var(--lw) * .125); }
+  .lamp-base { width: calc(var(--lw) * 1.11); height: calc(var(--lw) * .26); padding: 0 calc(var(--lw) * .06); }
+  .lamp-base span { width: calc(var(--lw) * .068); height: calc(var(--lw) * .068); }
+
+  .touch-ring { width: 130px; height: 130px; border-radius: 50%; display: grid; place-items: center; font-size: 3rem;
+    background: radial-gradient(circle, rgba(70,140,255,.4), transparent 65%); animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(1.08); } }
+  @media (prefers-reduced-motion: reduce) { .touch-ring { animation: none; } }
+
+  /* Wi-Fi */
+  .choice { width: 100%; display: grid; gap: .5rem; text-align: left; }
+  .option { font: inherit; color: var(--text); text-align: left; display: flex; gap: .8rem; align-items: center; width: 100%; padding: .85rem 1rem;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
+  .option:hover { border-color: var(--lava); }
+  .option .ic { font-size: 1.4rem; }
+  .option small { display: block; color: var(--muted); }
+  .nets { width: 100%; display: grid; gap: .35rem; text-align: left; overflow-y: auto; min-height: 0; flex: 0 1 auto; padding: 2px; }
+  .net { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; }
+  .net > button { font: inherit; width: 100%; display: flex; justify-content: space-between; gap: .6rem; align-items: center; padding: .7rem .9rem; border: 0; background: none; color: var(--text); cursor: pointer; text-align: left; }
+  .net.open { border-color: var(--lava); }
+  .net .sig { color: var(--muted); font-size: .85rem; white-space: nowrap; }
+  .net form { padding: 0 .9rem .9rem; display: grid; gap: .5rem; }
+  .pw-row { display: flex; gap: .4rem; } .pw-row input { flex: 1; min-width: 0; }
+  input[type="text"], input[type="password"], input[type="search"], input[type="time"], input[type="number"] { font: inherit; padding: .6rem .75rem; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); }
+  .done-card { width: 100%; padding: .9rem 1rem; border-radius: 14px; background: #15281e; border: 1px solid #2c5a40; color: #c9f5da; margin-bottom: .8rem; }
+  video#qr-video { width: 100%; max-height: 40vh; border-radius: 12px; background: #000; object-fit: cover; }
+
+  /* home */
+  .caption { margin-top: .5rem; font-weight: 600; }
+  .explain { color: var(--muted); font-size: .9rem; min-height: 2.7em; margin: .1rem 0 .7rem; max-width: 36ch; }
+  .live { font-size: .72rem; color: var(--ok); margin-left: .4rem; font-weight: 400; vertical-align: middle; }
+  .modes { display: flex; gap: .3rem; width: 100%; justify-content: center; }
+  .modes .sep { width: 1px; background: var(--line); margin: .3rem .15rem; }
+  .modes button { flex: 1 1 0; max-width: 92px; font: inherit; font-size: .74rem; line-height: 1.2; color: var(--muted); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: .45rem .2rem; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: .15rem; }
+  .modes button span { font-size: 1.3rem; line-height: 1; }
+  .modes button[aria-pressed="true"] { color: var(--text); border-color: var(--lava); background: #33201a; }
+  .ctl-row { display: flex; align-items: center; gap: .6rem; width: 100%; margin-top: .65rem; min-height: 40px; justify-content: center; }
+  .swatches { display: flex; gap: .5rem; justify-content: center; }
+  .swatches button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+  .swatches button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px var(--bg) inset; }
+  input[type="range"] { accent-color: var(--lava); flex: 1; max-width: 300px; }
+  .glance { font: inherit; color: var(--muted); background: none; border: 0; cursor: pointer; margin-top: .55rem; font-size: .86rem; padding: .35rem .7rem; border-radius: 999px; }
+  .glance:hover { background: var(--panel); }
+  .glance b { color: var(--ok); font-weight: 600; } .glance b.warn { color: var(--warn); }
+  .banner { width: 100%; display: flex; gap: .6rem; align-items: center; justify-content: space-between; text-align: left; font-size: .88rem;
+    padding: .55rem .8rem; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); margin-bottom: .2rem; }
+  .banner.warn { border-color: #5a4520; background: #2b2214; color: #ffd98a; }
+  .banner.blue { border-color: #2f4f7a; background: #142133; color: #cfe3ff; }
+  .banner button { flex: none; }
+
+  /* menu */
+  .drawer { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.5); }
+  .drawer .panel { position: absolute; top: 0; bottom: 0; left: 0; width: min(310px, 86vw); background: var(--panel); border-right: 1px solid var(--line);
+    padding: .6rem .6rem 1.5rem; overflow-y: auto; animation: slide .18s ease-out; }
+  @keyframes slide { from { transform: translateX(-100%); } }
+  .drawer a, .drawer button.item { display: flex; flex-direction: column; text-align: left; width: 100%; font: inherit; color: var(--text); text-decoration: none; background: none; border: 0;
+    padding: .65rem .8rem; border-radius: 10px; cursor: pointer; }
+  .drawer a:hover, .drawer button.item:hover, .drawer a[aria-current="page"] { background: var(--panel-2); }
+  .drawer small { color: var(--muted); font-size: .8rem; }
+  .drawer hr { border: 0; border-top: 1px solid var(--line); margin: .5rem .4rem; }
+
+  /* menu pages */
+  .page { padding: .4rem 0 3rem; }
+  .page-head { display: flex; align-items: center; gap: .3rem; margin: .4rem 0 .6rem -.5rem; }
+  .page-head h1 { font-size: 1.35rem; margin: 0; }
+  .page .card + .card { margin-top: .8rem; }
+  .page h2 { font-size: 1rem; margin: 0 0 .5rem; padding: 0; }
+  label { display: block; color: var(--muted); font-size: .9rem; margin: .7rem 0 .25rem; }
+  label.check { display: flex; gap: .6rem; align-items: center; color: var(--text); font-size: 1rem; cursor: pointer; margin: .5rem 0; }
+  label.check input { width: 1.15rem; height: 1.15rem; accent-color: var(--lava); flex: none; }
+  .row { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }
+  .days { display: flex; gap: .3rem; flex-wrap: wrap; }
+  .days label { margin: 0; display: inline-flex; gap: .25rem; align-items: center; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: .25rem .5rem; }
+  .stage-row { display: grid; grid-template-columns: 1.8rem 1fr auto; gap: .6rem; align-items: center; padding: .5rem 0; border-top: 1px solid var(--line); }
+  .stage-row .n { width: 1.8rem; height: 1.8rem; border-radius: 50%; display: grid; place-items: center; background: var(--panel-2); font-weight: 700; font-size: .85rem; }
+  .stage-row.active .n { background: var(--lava); }
+  .stage-row small { color: var(--muted); }
+  .gest { display: grid; gap: .5rem; }
+  .gest > div { display: flex; gap: .8rem; align-items: center; }
+  .gest .ring { flex: none; }
+  .gest small { display: block; color: var(--muted); }
+
+  /* health */
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; }
+  .stat { background: var(--panel-2); border-radius: 10px; padding: .5rem .65rem; }
+  .stat small { color: var(--muted); display: block; font-size: .78rem; }
+  .stat b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+  .stat div { font-size: .74rem; color: var(--muted); }
+  .badge { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; padding: .15rem .55rem; border-radius: 999px; background: var(--panel-2); }
+  .badge.ok { color: var(--ok); } .badge.warn { color: var(--warn); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg button { font: inherit; font-size: .85rem; background: none; border: 0; color: var(--muted); padding: .3rem .7rem; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--panel-2); color: var(--text); }
+  .chart { position: relative; margin-top: .8rem; }
+  .chart h3 { font-size: .9rem; margin: 0 0 .2rem; font-weight: 600; }
+  .chart svg { display: block; width: 100%; height: 140px; overflow: visible; }
+  .chart .legend { display: flex; gap: 1rem; font-size: .8rem; color: var(--muted); }
+  .chart .legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: .35rem; }
+  .tip { position: absolute; pointer-events: none; background: #0d090f; border: 1px solid var(--line); border-radius: 8px; padding: .35rem .55rem; font-size: .8rem; white-space: nowrap; transform: translate(-50%, -100%); }
+  .tip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: .3rem; }
+  table.data { font-size: .84rem; }
+
+  /* quick guide */
+  .guide { display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .g-stage { height: min(36dvh, 290px); gap: 1.2rem; }
+  .g-stage .ring { width: min(150px, 38vw, 22dvh); height: auto; }
+  .guide h2 { font-size: 1.25rem; margin: .7rem 0 .3rem; padding: 0; }
+  .guide p { color: var(--muted); margin: 0 auto; max-width: 36ch; min-height: 6.5em; }
+  .guide .scene-label { font-size: .85rem; color: var(--text); min-height: 1.3em; margin-top: .3rem; }
+  .dots { display: flex; gap: .4rem; justify-content: center; margin: .6rem 0; }
+  .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--panel-2); } .dots i.on { background: var(--lava); }
+
+  /* sheets and toast */
+  .sheet { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; }
+  .sheet .box { width: min(520px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 18px 18px 0 0; padding: 1.2rem 1.2rem calc(1.4rem + env(safe-area-inset-bottom));
+    max-height: 85dvh; overflow-y: auto; animation: up .2s ease-out; }
+  @keyframes up { from { transform: translateY(40px); opacity: 0; } }
+  .sheet h2 { margin: 0 0 .5rem; padding: 0; font-size: 1.2rem; }
+  .sheet ul { padding-left: 1.1rem; margin: .4rem 0; } .sheet li { margin-bottom: .4rem; }
+  .sheet .row { justify-content: flex-end; margin-top: 1rem; }
+  .toast { position: fixed; left: 50%; bottom: calc(1.2rem + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; background: #0d090f; border: 1px solid var(--line);
+    padding: .5rem 1rem; border-radius: 999px; font-size: .9rem; }
+</style>
+</head>
+<body>
+<header class="bar">
+  <button class="icon-btn" id="menu-btn" aria-label="Menu" aria-controls="drawer" aria-expanded="false">☰</button>
+  <span class="title"><span class="dot"></span>Lava lamp</span>
+  <span class="conn" id="conn"><i></i><span>Not connected</span></span>
+</header>
+
+<main class="app">
+  <!-- WELCOME: fits the screen, nothing to scroll ------------------------------ -->
+  <section class="fit" id="s-welcome">
+    <div class="stage" data-lamp></div>
+    <h1 id="w-title">Your lava lamp</h1>
+    <p class="sub" id="w-sub">Connect to set it up and control it.</p>
+    <button class="btn primary big" id="connect">Connect to the lamp</button>
+    <p class="msg" id="welcome-msg" role="status"></p>
+    <div class="under">
+      <button class="linkish small" id="help-btn">Can't connect?</button>
+      <button class="linkish small" id="demo">Try the demo</button>
+    </div>
+  </section>
+
+  <!-- PAIR ----------------------------------------------------------------------- -->
+  <section class="fit" id="s-pair" hidden>
+    <div class="steps" aria-label="Step 2 of 3"><i class="on"></i><i class="on"></i><i></i></div>
+    <div class="stage"><div class="touch-ring" aria-hidden="true">👆</div></div>
+    <h1>Touch the lamp</h1>
+    <p class="sub">Touch any sensor round the base. This shows you're next to it – only needed once on this device.</p>
+    <p class="msg" id="pair-msg" role="status">Waiting for a touch…</p>
+    <button class="btn primary" id="pair-again" hidden>Try again</button>
+    <div class="under"><button class="linkish small" id="pair-cancel">Cancel</button></div>
+  </section>
+
+  <!-- WI-FI ------------------------------------------------------------------------ -->
+  <section class="fit" id="s-wifi" hidden>
+    <div class="steps" id="wifi-steps" aria-label="Step 3 of 3"><i class="on"></i><i class="on"></i><i class="on"></i></div>
+    <h1>Connect the lamp to Wi-Fi</h1>
+    <p class="sub">The lamp needs the internet for the weather and the right time.</p>
+    <div class="done-card" id="wifi-now" hidden></div>
+    <div class="choice" id="wifi-choice">
+      <button class="option" id="opt-list"><span class="ic">📶</span><span><b>Choose a network</b><small>Pick it and type the password</small></span></button>
+      <button class="option" id="opt-qr"><span class="ic">📷</span><span><b>Scan a Wi-Fi QR code</b><small>Another phone can show it: Settings → Wi-Fi → Share</small></span></button>
+    </div>
+    <div class="nets" id="nets" hidden></div>
+    <video id="qr-video" playsinline muted hidden></video>
+    <div class="stage" id="wifi-busy" hidden><div class="touch-ring" aria-hidden="true" style="font-size:2.4rem">📶</div></div>
+    <p class="msg" id="wifi-msg" role="status"></p>
+    <div style="flex:1"></div>
+    <button class="btn primary big" id="wifi-continue" hidden>Continue</button>
+    <div class="under"><button class="linkish small" id="wifi-back" hidden>Back</button><button class="linkish small" id="wifi-skip">Later</button></div>
+  </section>
+
+  <!-- HOME: the lamp and what it shows --------------------------------------------- -->
+  <section class="fit" id="s-home" hidden>
+    <div class="banner warn" id="demo-note" hidden><span>Demo – no lamp connected.</span><button class="linkish small" id="demo-exit">Exit</button></div>
+    <div class="banner warn" id="lost-note" hidden><span>Lost the connection to the lamp.</span><button class="btn" id="reconnect">Reconnect</button></div>
+    <div class="banner blue" id="offline-note" hidden><span>No Wi-Fi: no weather, and the sun may be in the wrong place.</span><button class="btn" id="offline-fix">Connect</button></div>
+    <div class="stage" data-lamp></div>
+    <div class="caption"><span id="caption">–</span><span class="live" id="live-tag" hidden>● live</span></div>
+    <p class="explain" id="explain"></p>
+    <div class="modes" role="group" aria-label="What the lamp shows">
+      <button data-mode="lava"><span>🫧</span>Lava</button>
+      <button data-mode="aquarium"><span>🐠</span>Aquarium</button>
+      <i class="sep" aria-hidden="true"></i>
+      <button data-mode="weather"><span>☁️</span>Weather</button>
+      <button data-mode="sky"><span>🌅</span>Time of day</button>
+    </div>
+    <div class="ctl-row" id="colour-row"><div class="swatches" id="swatches" role="group" aria-label="Lava colour"></div></div>
+    <div class="ctl-row"><span aria-hidden="true">🔅</span><input type="range" id="bright" min="1" max="15" value="15" aria-label="Brightness"><span aria-hidden="true">🔆</span></div>
+    <button class="glance" id="glance">Health <b id="g-state">–</b> · <span id="g-nums">–</span> ›</button>
+  </section>
+
+  <!-- MENU PAGES ---------------------------------------------------------------------- -->
+  <section class="page" id="p-health" hidden>
+    <div class="page-head"><button class="icon-btn back" aria-label="Back">‹</button><h1>Health</h1><span class="badge ok" id="safety" style="margin-left:auto">● OK</span></div>
+    <div class="card">
+      <div class="stats">
+        <div class="stat"><small>Processor</small><b id="st-temp">–</b><div>dims at 75 °C</div></div>
+        <div class="stat"><small>Power draw</small><b id="st-power">–</b><div id="st-power-note">LEDs + Pi</div></div>
+        <div class="stat"><small>Supply</small><b id="st-volts">–</b><div>keep above 4.9 V</div></div>
+      </div>
+      <div class="row" style="justify-content:space-between;margin-top:1rem">
+        <span class="muted small" id="hist-note">Last hours</span>
+        <div class="seg" id="range" role="group" aria-label="Time range"><button data-h="1">1 h</button><button data-h="6" aria-pressed="true">6 h</button><button data-h="24">24 h</button></div>
+      </div>
+      <div class="chart" id="ch-temp"><h3>Processor temperature (°C)</h3><svg role="img" aria-label="Processor temperature over time"></svg></div>
+      <div class="chart" id="ch-power"><h3>Power draw (W)</h3>
+        <div class="legend"><span><i style="background:var(--series-led)"></i>LEDs</span><span><i style="background:var(--series-pi)"></i>Raspberry Pi</span></div>
+        <svg role="img" aria-label="Power draw of the LEDs and the Raspberry Pi over time"></svg></div>
+      <details style="margin-top:.6rem"><summary class="small muted" style="cursor:pointer">Show as a table</summary><div id="hist-table" style="max-height:240px;overflow:auto"></div></details>
+    </div>
+  </section>
+
+  <section class="page" id="p-night" hidden>
+    <div class="page-head"><button class="icon-btn back" aria-label="Back">‹</button><h1>Night &amp; wake-up</h1></div>
+    <div class="card">
+      <label class="check"><input type="checkbox" id="n-on"> Dim every night</label>
+      <div class="row">
+        <div><label for="n-from">From</label><input type="time" id="n-from" value="23:00"></div>
+        <div><label for="n-to">To</label><input type="time" id="n-to" value="07:00"></div>
+        <div><label for="n-b">Brightness (0 = off)</label><input type="number" id="n-b" min="0" max="15" value="4" style="width:5.5rem"></div>
+      </div>
+    </div>
+    <div class="card">
+      <label class="check"><input type="checkbox" id="w-on"> Wake me with a sunrise</label>
+      <div class="row">
+        <div><label for="w-time">Fully light at</label><input type="time" id="w-time" value="07:00"></div>
+        <div><label for="w-min">Takes (minutes)</label><input type="number" id="w-min" min="5" max="60" value="20" style="width:5.5rem"></div>
+      </div>
+      <label>Days</label><div class="days" id="w-days"></div>
+      <p class="muted small" style="margin-bottom:0">Touch the lamp to stop the sunrise for the day.</p>
+    </div>
+  </section>
+
+  <section class="page" id="p-newyear" hidden>
+    <div class="page-head"><button class="icon-btn back" aria-label="Back">‹</button><h1>New Year show</h1></div>
+    <div class="card">
+      <p class="muted small" style="margin-top:0">Runs by itself from 31 December 16:00 to 06:00. Tap a stage to preview it.</p>
+      <p class="small" id="ny-now"></p>
+      <div id="stages"></div>
+      <div class="row" style="margin-top:.6rem"><button class="btn primary" id="ny-auto">Stop preview</button></div>
+      <label class="check" style="margin-top:1rem"><input type="checkbox" id="g-nyd"> Also run it while the displays are on</label>
+    </div>
+  </section>
+
+  <section class="page" id="p-location" hidden>
+    <div class="page-head"><button class="icon-btn back" aria-label="Back">‹</button><h1>Location</h1></div>
+    <div class="card">
+      <p class="muted small" style="margin-top:0">Used for the weather and the sun's position.</p>
+      <p>Now: <b id="loc-now">–</b></p>
+      <div class="row"><input type="search" id="city" placeholder="City, e.g. Odense" autocomplete="off" aria-label="City" style="flex:1;min-width:10rem"><button class="btn" id="city-go">Set</button></div>
+      <p><button class="btn" id="geo">📍 Use my location</button></p>
+      <p class="small muted" id="wx-result"></p>
+    </div>
+  </section>
+
+  <section class="page" id="p-network" hidden>
+    <div class="page-head"><button class="icon-btn back" aria-label="Back">‹</button><h1>Wi-Fi &amp; Bluetooth</h1></div>
+    <div class="card">
+      <p style="margin-top:0" id="net-detail">–</p>
+      <div class="row"><button class="btn" id="change-wifi">Change Wi-Fi</button><button class="btn" id="identify">✨ Blink the lamp</button></div>
+    </div>
+    <div class="card">
+      <label class="check"><input type="checkbox" id="g-ble"> Bluetooth always on <span class="muted small">(this app needs it)</span></label>
+      <label class="check"><input type="checkbox" id="g-hot"> Setup hotspot when there's no Wi-Fi</label>
+    </div>
+    <div class="card">
+      <p style="margin:0">Paired devices: <b id="paired-n">–</b></p>
+      <button class="linkish small" id="forget" style="padding-left:0">Unpair all devices</button>
+      <p class="small muted" style="margin-bottom:0">On the same Wi-Fi the lamp is also at <a href="http://lavalamp.local/" target="_blank" rel="noopener">lavalamp.local</a>.</p>
+    </div>
+  </section>
+
+  <section class="page" id="p-touch" hidden>
+    <div class="page-head"><button class="icon-btn back" aria-label="Back">‹</button><h1>Touch controls</h1></div>
+    <div class="card">
+      <div class="gest" id="gest"></div>
+      <p><button class="btn" id="open-guide">Show the quick guide</button></p>
+    </div>
+    <div class="card">
+      <label class="check"><input type="checkbox" id="g-two"> Two-finger switch</label>
+      <label class="check"><input type="checkbox" id="g-hold"> Hold to switch</label>
+    </div>
+  </section>
+
+  <section class="page guide" id="p-guide" hidden>
+    <div class="page-head" style="align-self:stretch"><button class="icon-btn back" aria-label="Close">‹</button><h1>Quick guide</h1></div>
+    <div class="stage g-stage"><canvas id="guide-lamp" aria-hidden="true"></canvas><div id="g-ring"></div></div>
+    <div class="scene-label" id="g-label"></div>
+    <h2 id="g-title"></h2>
+    <p id="g-text"></p>
+    <div class="dots" id="g-dots"></div>
+    <div class="row" style="justify-content:center"><button class="btn" id="g-prev">Back</button><button class="btn primary" id="g-next">Next</button></div>
+  </section>
+
+  <section class="page" id="p-about" hidden>
+    <div class="page-head"><button class="icon-btn back" aria-label="Back">‹</button><h1>About</h1></div>
+    <div class="card">
+      <p style="margin-top:0">A lava lamp made of 512 LEDs (16 × 32) inside a 10 cm frosted tube, run by a Raspberry Pi 5. Eight touch sensors in the base, and a small speaker for ticks.</p>
+      <p>Brightness never goes above 15 %, so the lamp stays cool and inside its power supply's limit.</p>
+      <p class="small muted">Weather by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. <a href="guide.html" target="_blank" rel="noopener">Printable quick-start card ↗</a></p>
+    </div>
+  </section>
+</main>
+
+<!-- side menu -->
+<nav class="drawer" id="drawer" hidden aria-label="Menu">
+  <div class="panel">
+    <a href="#" data-go="home"><b>Home</b><small id="m-home">The lamp and what it shows</small></a>
+    <a href="#health" data-need><b>Health</b><small id="m-health">–</small></a>
+    <a href="#night" data-need><b>Night &amp; wake-up</b><small id="m-night">–</small></a>
+    <a href="#newyear" data-need><b>New Year show</b><small id="m-ny">31 Dec, by itself</small></a>
+    <a href="#location" data-need><b>Location</b><small id="m-loc">–</small></a>
+    <a href="#network" data-need><b>Wi-Fi &amp; Bluetooth</b><small id="m-net">–</small></a>
+    <a href="#touch"><b>Touch controls</b><small>Gestures on the base</small></a>
+    <hr>
+    <a href="#guide"><b>Quick guide</b><small>How the lamp works, in 6 steps</small></a>
+    <a href="#about"><b>About</b><small>The lamp</small></a>
+    <button class="item" id="m-disconnect" data-need><b>Disconnect</b></button>
+  </div>
+</nav>
+
+<!-- "can't connect" sheet -->
+<div class="sheet" id="help-sheet" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="help-h">
+    <h2 id="help-h">Can't connect?</h2>
+    <ul>
+      <li>The lamp must be plugged in. Turn on Bluetooth here, and stand within a few metres.</li>
+      <li><b>iPhone and iPad</b> can't use Bluetooth in a browser. A new lamp (blue ring) makes its own Wi-Fi: join <b>Lavalamp-Setup</b> in Settings → Wi-Fi and this app opens. If it's already on your Wi-Fi, open <a href="http://lavalamp.local/">lavalamp.local</a>.</li>
+      <li><b>Firefox</b> has no Bluetooth – use Chrome or Edge.</li>
+    </ul>
+    <div class="row"><button class="btn primary" data-close>OK</button></div>
+  </div>
+</div>
+
+<!-- first visit: offer the guide -->
+<div class="sheet" id="tour-sheet" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="tour-h">
+    <h2 id="tour-h">You're all set 🎉</h2>
+    <p class="muted" style="margin:0">Want a quick look at how to use the lamp by touch and what the displays mean? It's 6 short steps, and you can find it in the menu ☰ later.</p>
+    <div class="row"><button class="btn" id="tour-no">Not now</button><button class="btn primary" id="tour-yes">Show me</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="lamp.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+// ===========================================================================
+// The lamp picture: one drawing that moves to whichever screen is showing,
+// sized to the space it gets.
+// ===========================================================================
+const lampCanvas = document.createElement("canvas");
+lampCanvas.setAttribute("aria-label", "Picture of the lamp");
+document.body.appendChild(lampCanvas);
+const sim = new Lamp(lampCanvas);
+const lampEl = lampFrame(lampCanvas);
+function fitLamp() {
+  const stage = lampEl.parentNode;
+  if (!stage || !stage.dataset || stage.offsetParent === null) return;
+  const r = stage.getBoundingClientRect();
+  const lw = Math.max(48, Math.min(170, (r.height + 8) / 2.42, r.width / 1.2));
+  lampEl.style.setProperty("--lw", lw.toFixed(1) + "px");
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  lampCanvas.width = Math.round(lw * dpr); lampCanvas.height = Math.round(lw * 2 * dpr);
+}
+function placeLamp(screen) { const st = screen.querySelector("[data-lamp]"); if (st && lampEl.parentNode !== st) st.appendChild(lampEl); requestAnimationFrame(fitLamp); }
+new ResizeObserver(fitLamp).observe(document.body);
+$$("[data-lamp]").forEach(s => new ResizeObserver(fitLamp).observe(s));
+
+const IMPROV = "00467768-6228-2272-4663-277478268000";
+const CONTROL = "4c617661-6c61-6d70-0000-000000000001";
+const REQUEST = "4c617661-6c61-6d70-0000-000000000002";
+const RESPONSE = "4c617661-6c61-6d70-0000-000000000003";
+const NAMES = { lava: "Lava", aquarium: "Aquarium", weather: "Weather now", sky: "Time of day" };
+const FROM_LAMP = location.protocol === "http:" && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const store = { get: k => localStorage.getItem("lavalamp-" + k), set: (k, v) => localStorage.setItem("lavalamp-" + k, v), del: k => localStorage.removeItem("lavalamp-" + k) };
+
+// ===========================================================================
+// Talking to the lamp: HTTP (page served by the lamp) or Bluetooth
+// ===========================================================================
+class HttpLink {
+  constructor() { this.kind = "web"; }
+  async call(req) {
+    const { cmd, ...rest } = req;
+    const token = store.get("token-web") || "";
+    const read = ["status", "frame", "wifi_scan", "hello", "history"].includes(cmd);
+    const url = "api/" + cmd + (read && Object.keys(rest).length ? "?" + new URLSearchParams(rest) : "");
+    const r = await fetch(url, read ? { headers: { "X-Lamp-Token": token } }
+      : { method: "POST", headers: { "Content-Type": "application/json", "X-Lamp-Token": token }, body: JSON.stringify(rest) });
+    return r.json();
+  }
+  close() {}
+}
+
+class BleLink {
+  constructor(device) { this.kind = "ble"; this.queue = Promise.resolve(); this.id = 0; if (device) this.use(device); }
+  async pick() {
+    this.use(await navigator.bluetooth.requestDevice({ filters: [{ services: [IMPROV] }, { name: "Lavalamp" }], optionalServices: [IMPROV, CONTROL] }));
+  }
+  use(device) {
+    this.device = device;
+    device.addEventListener("gattserverdisconnected", () => { this.ready = false; if (!this.closing) lost(); });
+  }
+  async open() {                                  // also used to reconnect: no Bluetooth list needed
+    const server = await this.device.gatt.connect();
+    const svc = await server.getPrimaryService(CONTROL);
+    this.req = await svc.getCharacteristic(REQUEST);
+    this.resp = await svc.getCharacteristic(RESPONSE);
+    this.buf = []; this.waiting = null;
+    this.resp.oncharacteristicvaluechanged = e => {
+      const v = new Uint8Array(e.target.value.buffer);
+      this.buf.push(...v.slice(1));
+      if (v[0] === 0 && this.waiting) { const text = new TextDecoder().decode(new Uint8Array(this.buf)); this.buf = []; const w = this.waiting; this.waiting = null; w(text); }
+    };
+    await this.resp.startNotifications();
+    this.ready = true;
+  }
+  call(req) { const p = this.queue.then(() => this._call(req)); this.queue = p.catch(() => {}); return p; }
+  async _call(req) {
+    if (!this.ready) throw new Error("not connected");
+    const token = store.get("token-ble") || "";
+    const body = new TextEncoder().encode(JSON.stringify({ ...req, token, id: ++this.id }));
+    const answer = new Promise((ok, fail) => { this.waiting = ok; setTimeout(() => fail(new Error("no answer")), req.cmd === "pair" ? 75000 : 12000); });
+    for (let i = 0; i < body.length || i === 0; i += 180) {
+      const part = body.slice(i, i + 180), chunk = new Uint8Array(part.length + 1);
+      chunk[0] = i + 180 < body.length ? 1 : 0; chunk.set(part, 1);
+      await this.req.writeValueWithResponse(chunk);
+    }
+    return JSON.parse(await answer);
+  }
+  close() { this.closing = true; try { this.device?.gatt.disconnect(); } catch (e) {} }
+}
+
+let link = null, status = null, demoMode = false, ready = false, timers = [], fails = 0;
+
+async function call(req) {
+  if (demoMode) return demo(req);
+  if (!link) return { ok: false, error: "not connected" };
+  try {
+    const r = await link.call(req);
+    fails = 0;
+    if (r.need_pairing) showScreen("pair");
+    return r;
+  } catch (e) {
+    if (link?.kind === "web" && ++fails >= 3) lost();
+    return { ok: false, error: e.message };
+  }
+}
+
+// ===========================================================================
+// Screens. Setup screens are steps; menu pages live in the address (#health),
+// so the back button and the menu never leave the app or drop the connection.
+// ===========================================================================
+const SCREENS = ["welcome", "pair", "wifi", "home"];
+const PAGES = ["health", "night", "newyear", "location", "network", "touch", "guide", "about"];
+const OPEN_PAGES = ["touch", "guide", "about"];          // readable without a lamp
+let current = "welcome";
+
+function showScreen(name) {
+  current = name;
+  SCREENS.forEach(n => $("#s-" + n).hidden = n !== name);
+  PAGES.forEach(n => $("#p-" + n).hidden = n !== name);
+  timers.forEach(clearTimeout); timers = [];
+  const el = $("#s-" + name) || $("#p-" + name);
+  if (el.querySelector("[data-lamp]")) placeLamp(el);
+  $$(".drawer a").forEach(a => a.toggleAttribute("aria-current", (a.getAttribute("href") || "#").slice(1) === (name === "home" ? "" : name)));
+  if (name === "pair") startPairing();
+  if (name === "home") startHome();
+  if (name === "health") loadHistory();
+  if (name === "guide") guideStart();
+  window.scrollTo(0, 0);
+}
+function route() {
+  const h = location.hash.slice(1);
+  if (PAGES.includes(h) && (ready || OPEN_PAGES.includes(h))) showScreen(h);
+  else if (ready) showScreen("home");
+  else if (current !== "pair" && current !== "wifi") showScreen("welcome");
+}
+window.addEventListener("hashchange", route);
+function goHome() { if (location.hash) history.replaceState(null, "", location.pathname + location.search); showScreen("home"); }
+$$(".back").forEach(b => b.onclick = () => history.length > 1 && location.hash ? history.back() : (ready ? goHome() : showScreen("welcome")));
+
+function conn(text, cls) { const c = $("#conn"); c.className = "conn " + (cls || ""); c.lastElementChild.textContent = text; }
+function toast(text) { const t = $("#toast"); t.textContent = text; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 1800); }
+
+// ---- menu -------------------------------------------------------------------
+const drawer = $("#drawer");
+function menu(open) {
+  drawer.hidden = !open; $("#menu-btn").setAttribute("aria-expanded", open);
+  $$("[data-need]").forEach(e => e.hidden = !ready);
+  $("#m-disconnect").querySelector("b").textContent = demoMode ? "Leave the demo" : "Disconnect";
+  if (open) drawer.querySelector("a").focus();
+}
+$("#menu-btn").onclick = () => menu(drawer.hidden);
+drawer.onclick = e => { if (e.target === drawer || e.target.closest("a, button")) menu(false); };
+$('[data-go="home"]').onclick = e => { e.preventDefault(); menu(false); ready ? goHome() : showScreen("welcome"); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") { menu(false); $$(".sheet").forEach(s => s.hidden = true); } });
+$$(".sheet").forEach(s => s.onclick = e => { if (e.target === s || e.target.hasAttribute("data-close")) s.hidden = true; });
+
+// ---- welcome ------------------------------------------------------------------
+const hasBle = !!navigator.bluetooth;
+function welcomeText() {
+  const back = !!store.get("token-ble");
+  $("#w-title").textContent = back ? "Welcome back" : "Your lava lamp";
+  $("#w-sub").textContent = !hasBle ? "This browser can't use Bluetooth – see “Can't connect?”." : back ? "Your lamp is waiting." : "Connect to set it up and control it.";
+  $("#connect").textContent = back ? "Reconnect" : "Connect to the lamp";
+  $("#connect").hidden = !hasBle;
+}
+$("#help-btn").onclick = () => $("#help-sheet").hidden = false;
+$("#connect").onclick = async () => {
+  const m = $("#welcome-msg"); m.className = "msg"; m.textContent = "Pick “Lavalamp” in the list…";
+  try {
+    const l = new BleLink(); await l.pick();
+    m.textContent = "Connecting…"; await l.open(); await afterConnect(l);
+    m.textContent = "";
+  } catch (e) {
+    m.className = "msg err";
+    m.textContent = e.name === "NotFoundError" ? "No lamp picked." : "Couldn't connect – try again.";
+    if (e.name === "NotFoundError") $("#help-btn").textContent = "Lamp not in the list?";
+  }
+};
+async function afterConnect(l) {
+  link = l; demoMode = false; fails = 0;
+  conn(l.kind === "ble" ? "Bluetooth" : "Wi-Fi", "on");
+  const hello = await l.call({ cmd: "hello" });
+  if (!hello.paired) return showScreen("pair");
+  await afterPairing();
+}
+async function afterPairing() {
+  status = await call({ cmd: "status" });
+  // First time on this device: always show the Wi-Fi step (it says so if the lamp is already online).
+  if (!store.get("setup-done")) return startWifi(true);
+  enterHome();
+}
+function enterHome() {
+  ready = true; store.set("setup-done", "1");
+  const h = location.hash.slice(1);
+  PAGES.includes(h) ? showScreen(h) : goHome();
+  if (!store.get("tour-seen") && !demoMode) timers.push(setTimeout(() => $("#tour-sheet").hidden = false, 900));
+}
+$("#tour-yes").onclick = () => { store.set("tour-seen", "1"); $("#tour-sheet").hidden = true; location.hash = "guide"; };
+$("#tour-no").onclick = () => { store.set("tour-seen", "1"); $("#tour-sheet").hidden = true; toast("The quick guide is in the menu ☰"); };
+
+function lost() {
+  if (!link || link.closing) return;
+  conn("Disconnected", "wait");
+  if (current === "wifi" && wifiSent) return;          // expected while the lamp changes network
+  if (ready) { $("#lost-note").hidden = false; if (current !== "home") goHome(); return; }
+  showScreen("welcome"); $("#welcome-msg").className = "msg err"; $("#welcome-msg").textContent = "The connection was lost. Try again.";
+}
+$("#reconnect").onclick = async () => {
+  const b = $("#reconnect"); b.disabled = true; b.textContent = "Connecting…";
+  try {
+    if (link?.kind === "ble") { link.closing = false; await link.open(); }
+    else if (link?.kind === "web") { const r = await link.call({ cmd: "status" }); if (!r.ok) throw new Error(); fails = 0; }
+    conn(link.kind === "ble" ? "Bluetooth" : "Wi-Fi", "on"); $("#lost-note").hidden = true; startHome();
+  } catch (e) { toast("Not reachable – is the lamp on and near?"); }
+  b.disabled = false; b.textContent = "Reconnect";
+};
+function disconnect() {
+  link?.close(); link = null; ready = false; demoMode = false; status = null;
+  conn("Not connected", ""); sim.setScene("lava");
+  history.replaceState(null, "", location.pathname + location.search);
+  welcomeText(); showScreen("welcome");
+}
+$("#m-disconnect").onclick = disconnect;
+$("#demo").onclick = () => { demoMode = true; link = null; conn("Demo", ""); ready = true; goHome(); };
+$("#demo-exit").onclick = disconnect;
+
+// ---- pair -----------------------------------------------------------------------
+async function startPairing() {
+  $("#pair-again").hidden = true;
+  const m = $("#pair-msg"); m.className = "msg"; m.textContent = "Waiting for a touch… (30 s)";
+  const ua = navigator.userAgent;
+  const name = /Android/.test(ua) ? "Android phone" : /iPhone|iPad/.test(ua) ? "iPhone" : /Windows/.test(ua) ? "Windows PC" : /Mac/.test(ua) ? "Mac" : "browser";
+  const r = await call({ cmd: "pair", name });
+  if (current !== "pair") return;
+  if (r.ok && r.token) {
+    store.set("token-" + link.kind, r.token); store.del("setup-done");
+    m.className = "msg ok"; m.textContent = "✓ Paired – the lamp blinks hello.";
+    timers.push(setTimeout(afterPairing, 1200));
+  } else {
+    m.className = "msg err";
+    m.textContent = r.error === "nobody touched the lamp" ? "No touch in 30 seconds." : "Not paired – try again.";
+    $("#pair-again").hidden = false;
+  }
+}
+$("#pair-again").onclick = startPairing;
+$("#pair-cancel").onclick = disconnect;
+
+// ---- Wi-Fi ----------------------------------------------------------------------
+let wifiSent = false, wifiTarget = null, wifiFirst = true;
+function startWifi(first) {
+  wifiFirst = first; wifiSent = false;
+  showScreen("wifi");
+  const n = status?.network || {};
+  $("#wifi-steps").hidden = !first;
+  $("#wifi-now").hidden = !n.ssid;
+  $("#wifi-now").textContent = n.ssid ? `✓ The lamp is on “${n.ssid}”${n.online ? " and online." : " (no internet)."}` : "";
+  $("#wifi-choice").hidden = false; $("#nets").hidden = true; $("#wifi-busy").hidden = true;
+  $("#opt-list").querySelector("b").textContent = n.ssid ? "Use another network" : "Choose a network";
+  $("#opt-qr").hidden = !("BarcodeDetector" in window && window.isSecureContext);
+  $("#wifi-continue").hidden = !(n.ssid && first);
+  $("#wifi-skip").hidden = !first || !!n.ssid;
+  $("#wifi-back").hidden = first;
+  $("#wifi-msg").className = "msg"; $("#wifi-msg").textContent = "";
+}
+$("#opt-list").onclick = async () => {
+  $("#wifi-choice").hidden = true; $("#wifi-now").hidden = true; $("#wifi-continue").hidden = true;
+  $("#wifi-back").hidden = false; $("#wifi-skip").hidden = true;
+  const box = $("#nets"); box.hidden = false; box.innerHTML = '<p class="muted small" style="text-align:center">Looking for networks…</p>';
+  const r = await call({ cmd: "wifi_scan" });
+  const nets = r.networks || [];
+  box.innerHTML = nets.length ? "" : '<p class="muted small" style="text-align:center">No networks found. Move the lamp closer to the router.</p>';
+  nets.forEach(n => box.appendChild(netRow(n)));
+};
+function bars(sig) { return sig > 70 ? "▂▄▆█" : sig > 50 ? "▂▄▆" : sig > 30 ? "▂▄" : "▂"; }
+function netRow(n) {
+  const row = document.createElement("div"); row.className = "net";
+  const b = document.createElement("button"); b.type = "button";
+  const name = document.createElement("span"); name.textContent = n.ssid + (n.ssid === status?.network?.ssid ? "  ✓" : "");
+  const info = document.createElement("span"); info.className = "sig"; info.textContent = (n.security === "open" ? "open " : "🔒 ") + bars(n.signal);
+  b.append(name, info); row.appendChild(b);
+  const f = document.createElement("form"); f.hidden = true;
+  f.innerHTML = `<div class="pw-row"><input type="password" autocomplete="off" placeholder="Password" aria-label="Wi-Fi password"><button type="button" class="btn" aria-label="Show password">👁</button></div>
+    <button class="btn primary" type="submit" style="justify-content:center">Connect</button>`;
+  if (n.security === "open") f.querySelector(".pw-row").hidden = true;
+  const pw = f.querySelector("input");
+  f.querySelector(".pw-row .btn").onclick = () => { pw.type = pw.type === "password" ? "text" : "password"; };
+  f.onsubmit = e => { e.preventDefault(); sendWifi(n.ssid, pw.value); };
+  row.appendChild(f);
+  b.onclick = () => { $$(".net").forEach(x => { x.classList.remove("open"); x.querySelector("form").hidden = true; }); row.classList.add("open"); f.hidden = false; pw.focus(); };
+  return row;
+}
+$("#wifi-back").onclick = () => { if (!$("#nets").hidden || !$("#qr-video").hidden) { stopQr(); startWifi(wifiFirst); } else goHome(); };
+$("#wifi-skip").onclick = () => enterHome();
+$("#wifi-continue").onclick = () => enterHome();
+async function sendWifi(ssid, password) {
+  const m = $("#wifi-msg"); m.className = "msg";
+  if (FROM_LAMP && status?.network?.hotspot) m.textContent = "Your phone leaves Lavalamp-Setup now. When the blue ring is gone, open lavalamp.local on your Wi-Fi.";
+  const r = await call({ cmd: "wifi_connect", ssid, password });
+  if (!r.ok) { m.className = "msg err"; m.textContent = r.message || r.error || "Not sent"; return; }
+  wifiSent = true; wifiTarget = ssid;
+  $("#nets").hidden = true; $("#wifi-busy").hidden = false; $("#wifi-back").hidden = true; $("#wifi-skip").hidden = true;
+  if (!m.textContent) m.textContent = `Connecting to ${ssid}… (up to 40 s)`;
+  const start = Date.now();
+  const check = async () => {
+    const st = link ? await call({ cmd: "status" }) : {};
+    const n = st.network || {};
+    if (n.ssid === wifiTarget && n.online) {
+      status = st; wifiSent = false;
+      m.className = "msg ok"; m.textContent = `✓ Connected to ${ssid}.`;
+      $("#wifi-busy").hidden = true; $("#wifi-continue").hidden = false; $("#wifi-continue").textContent = wifiFirst ? "Continue" : "Done";
+      return;
+    }
+    if (st.ok && !n.connecting && n.last_error) {
+      wifiSent = false; m.className = "msg err"; m.textContent = `Couldn't join ${ssid}: ${n.last_error}`;
+      $("#wifi-busy").hidden = true; $("#nets").hidden = false; $("#wifi-back").hidden = false; return;
+    }
+    if (Date.now() - start > 75000) {
+      wifiSent = false; m.className = "msg err"; m.textContent = "No answer. If the lamp's blue ring is gone, it worked – reconnect.";
+      $("#wifi-busy").hidden = true; $("#wifi-back").hidden = false; return;
+    }
+    timers.push(setTimeout(check, 2500));
+  };
+  timers.push(setTimeout(check, 3000));
+}
+// Wi-Fi QR code: "WIFI:T:WPA;S:name;P:password;;"
+function parseWifiQr(text) {
+  if (!text.startsWith("WIFI:")) return null;
+  const out = {}; let key = "", val = "", inKey = true, esc = false;
+  for (const ch of text.slice(5)) {
+    if (esc) { val += ch; esc = false; continue; }
+    if (ch === "\\") { esc = true; continue; }
+    if (inKey) { if (ch === ":") inKey = false; else key += ch; continue; }
+    if (ch === ";") { if (key) out[key] = val; key = ""; val = ""; inKey = true; continue; }
+    val += ch;
+  }
+  return out.S ? { ssid: out.S, password: out.P || "" } : null;
+}
+let qrStream = null;
+function stopQr() { qrStream?.getTracks().forEach(t => t.stop()); qrStream = null; $("#qr-video").hidden = true; }
+$("#opt-qr").onclick = async () => {
+  const m = $("#wifi-msg");
+  try {
+    const det = new BarcodeDetector({ formats: ["qr_code"] });
+    qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    const v = $("#qr-video"); v.srcObject = qrStream; v.hidden = false; await v.play();
+    $("#wifi-choice").hidden = true; $("#wifi-now").hidden = true; $("#wifi-back").hidden = false; $("#wifi-skip").hidden = true; $("#wifi-continue").hidden = true;
+    m.className = "msg"; m.textContent = "Point the camera at the Wi-Fi QR code…";
+    const end = Date.now() + 60000;
+    while (qrStream && Date.now() < end) {
+      const wifi = (await det.detect(v).catch(() => [])).map(c => parseWifiQr(c.rawValue)).find(Boolean);
+      if (wifi) { stopQr(); m.textContent = `Found ${wifi.ssid} ✓`; sendWifi(wifi.ssid, wifi.password); return; }
+      await new Promise(r => setTimeout(r, 250));
+    }
+    stopQr();
+  } catch (e) { stopQr(); m.className = "msg err"; m.textContent = "The camera isn't available – choose a network instead."; }
+};
+
+// ---- home -----------------------------------------------------------------------
+let pollTimer = null, frameTimer = null, framesOn = false;
+function startHome() {
+  $("#demo-note").hidden = !demoMode;
+  clearInterval(pollTimer);
+  refresh();
+  pollTimer = setInterval(() => { if (ready && current !== "wifi") refresh(); }, link?.kind === "ble" ? 4000 : 2000);
+  if (!demoMode && !framesOn) frames();
+}
+// Live picture: ask for the next frame as soon as the last one arrived (about
+// 10 a second over Wi-Fi, 2-4 over Bluetooth); the drawing blends in between.
+function frames() {
+  framesOn = true;
+  const tick = async () => {
+    if (!link || demoMode || !ready) { framesOn = false; return; }
+    const t0 = performance.now();
+    if (current === "home" && !document.hidden) {
+      const r = await call({ cmd: "frame" });
+      if (r.ok && r.rgb) { sim.setFrame(Uint8Array.from(atob(r.rgb), c => c.charCodeAt(0))); $("#live-tag").hidden = false; }
+    }
+    const wait = Math.max(link?.kind === "ble" ? 60 : 90, (link?.kind === "ble" ? 250 : 100) - (performance.now() - t0));
+    frameTimer = setTimeout(tick, wait);
+  };
+  tick();
+}
+
+const set = (id, text) => { const e = $(id); if (e) e.textContent = text; };
+function explain(r, mode) {
+  const w = r.weather?.now;
+  const t = new Date();
+  if (r.new_year?.active) return "New Year show: " + (r.new_year.label || "") + ". It runs by itself tonight.";
+  return {
+    lava: "Blobs rise and fall. Tap the base for a ball of light.",
+    aquarium: "Fish swim around. Tap the base to feed them.",
+    weather: w ? `The sky outside right now: ${w.name.toLowerCase()}, ${Math.round(w.temp)} °C.` : "The sky outside right now – needs Wi-Fi.",
+    sky: skyWords(r.weather?.location),
+  }[mode] || "";
+}
+// Time of day in words: where the real sun and moon are now.
+function skyWords(loc) {
+  if (!loc || loc.lat == null) return "The real sun and moon, where they are now.";
+  const p = skyPositions(loc.lat, loc.lon, Date.now());
+  const dir = az => ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][Math.round(az / 45) % 8];
+  const [sa, sz] = p.sun, [ma, mz] = p.moon;
+  let sun = sa > 25 ? `The sun is high in the ${dir(sz)}` : sa > 0 ? `The sun is low in the ${dir(sz)}` : sa > -6 ? (sz < 180 ? "The sun is about to rise" : "The sun has just set") : "Night";
+  const phase = p.lit < 0.08 ? "" : p.lit < 0.4 ? "a crescent moon" : p.lit < 0.62 ? "a half moon" : p.lit < 0.95 ? "an almost full moon" : "a full moon";
+  const moon = ma > 0 && phase ? `, ${phase} in the ${dir(mz)}` : sa <= -6 ? ", no moon up" : "";
+  return sun + moon + ".";
+}
+const LEVELS = { ok: ["OK", ""], warm: ["warm – dimmed", "warn"], low_power: ["weak power", "warn"], stopped: ["paused", "warn"], critical: ["critical", "warn"] };
+async function refresh() {
+  const r = await call({ cmd: "status" });
+  if (!r.ok) return;
+  status = r;
+  const mode = r.mode === "aquarium" ? "aquarium" : r.group === "lamp" ? "lava" : r.view;
+  markMode(mode); markTheme(r.theme);
+  $("#colour-row").hidden = mode !== "lava";
+  if (document.activeElement !== $("#bright")) { $("#bright").value = r.settings.brightness; showBright(); }
+  set("#caption", r.showing);
+  if (r.weather?.location?.lat != null) sim.location = r.weather.location;
+  set("#explain", explain(r, mode));
+  // health
+  const h = r.health || {}, p = r.power || {};
+  const [word, cls] = LEVELS[h.level] || ["–", ""];
+  const ledW = r.led_ma / 1000 * (h.volts || 5), totalW = ledW + (p.pi_w || 0);
+  set("#g-state", word); $("#g-state").className = cls;
+  set("#g-nums", `${h.temp != null ? h.temp.toFixed(0) + " °C" : "–"} · ${totalW.toFixed(1)} W`);
+  set("#m-health", `${word} · ${h.temp != null ? h.temp.toFixed(0) + " °C" : "–"} · ${totalW.toFixed(1)} W`);
+  $("#safety").textContent = "● " + word; $("#safety").className = "badge " + (cls || "ok");
+  if (h.temp != null) set("#st-temp", h.temp.toFixed(0) + " °C");
+  if (h.volts != null) set("#st-volts", h.volts.toFixed(2) + " V");
+  set("#st-power", totalW.toFixed(1) + " W");
+  set("#st-power-note", `LEDs ${ledW.toFixed(1)} + Pi ${p.pi_w != null ? p.pi_w.toFixed(1) : "?"}`);
+  // network
+  const n = r.network || {};
+  $("#offline-note").hidden = demoMode || !!n.online || !$("#lost-note").hidden;
+  set("#m-net", n.hotspot ? "Setup hotspot on" : n.ssid ? n.ssid + (n.online ? "" : " – no internet") : "No Wi-Fi");
+  set("#net-detail", n.ssid ? `On “${n.ssid}”${n.online ? "" : " (no internet)"}${n.ip ? " · " + n.ip : ""}` : "Not on any Wi-Fi.");
+  set("#paired-n", r.link?.paired_devices ?? "–");
+  // New Year
+  const ny = r.new_year || {};
+  $$(".stage-row").forEach((c, k) => c.classList.toggle("active", !!ny.active && k === ny.index));
+  set("#ny-now", ny.active ? (ny.manual ? "Previewing: " : "Running now: ") + ny.label : "");
+  $("#ny-auto").hidden = !(ny.active && ny.manual);
+  set("#m-ny", ny.active ? (ny.manual ? "Preview: " : "Now: ") + ny.label : "31 Dec, by itself");
+  // location
+  const loc = r.weather?.location?.name;
+  set("#loc-now", loc || "not set"); set("#m-loc", loc || "Not set");
+  fillSettings(r.settings);
+  if (demoMode || !link) picture();
+}
+function picture() {
+  const r = status; if (!r) return;
+  if (r.mode === "aquarium") sim.setScene("aquarium");
+  else if (r.new_year?.active && r.group === "lamp") sim.setScene("ny:" + NY_STAGES[Math.max(0, r.new_year.index)].id);
+  else if (r.group === "lamp") { sim.theme = Math.max(0, THEMES.findIndex(t => t.name === r.theme)); sim.setScene("lava"); }
+  else if (r.view === "sky") sim.setScene("time");
+  else sim.setScene("weather:" + (r.weather?.now?.kind || "cloudy"));
+}
+
+const markMode = m => $$("[data-mode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === m));
+$$("[data-mode]").forEach(b => b.onclick = async () => { markMode(b.dataset.mode); $("#colour-row").hidden = b.dataset.mode !== "lava"; await call({ cmd: "set", mode: b.dataset.mode }); refresh(); });
+const sw = $("#swatches");
+THEMES.forEach(th => {
+  const b = document.createElement("button");
+  const css = c => `rgb(${c.map(v => Math.round(v * 255)).join(",")})`;
+  b.style.background = `radial-gradient(circle at 50% 40%, ${css(th.core)}, ${css(th.edge)} 50%, ${css(th.bg)})`;
+  b.title = th.name; b.setAttribute("aria-label", th.name); b.dataset.theme = th.name;
+  b.onclick = async () => { markTheme(th.name); await call({ cmd: "set", theme: th.name, mode: "lava" }); refresh(); };
+  sw.appendChild(b);
+});
+const markTheme = name => sw.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.theme === name));
+const showBright = () => { const v = +$("#bright").value; $("#bright").setAttribute("aria-valuetext", v + " percent"); sim.brightness = 0.35 + 0.65 * v / 15; };
+$("#bright").oninput = showBright;
+$("#bright").onchange = () => call({ cmd: "set", brightness: +$("#bright").value });
+$("#glance").onclick = () => location.hash = "health";
+$("#offline-fix").onclick = $("#change-wifi").onclick = () => startWifi(false);
+$("#identify").onclick = () => { call({ cmd: "identify" }); toast("The lamp blinks"); };
+
+// ---- New Year ----------------------------------------------------------------------
+NY_STAGES.forEach((s, i) => {
+  const d = document.createElement("div"); d.className = "stage-row";
+  d.innerHTML = `<div class="n">${i + 1}</div><div><b>${s.name}</b><br><small>${s.time}</small></div><button class="btn">Preview</button>`;
+  d.querySelector("button").onclick = async () => { await call({ cmd: "new_year", action: "stage", index: i }); toast("Previewing " + s.name); refresh(); };
+  $("#stages").appendChild(d);
+});
+$("#ny-auto").onclick = async () => { await call({ cmd: "new_year", action: "auto" }); refresh(); };
+
+// ---- location ------------------------------------------------------------------------
+async function saveLocation(name, lat, lon) {
+  const r = await call({ cmd: "settings", settings: { location: { name, lat, lon } } });
+  set("#wx-result", r.ok ? "" : "Not saved: " + (r.error || ""));
+  if (r.ok) toast("Location saved");
+  refresh();
+}
+async function lookupCity() {
+  const q = $("#city").value.trim(); if (!q) return;
+  set("#wx-result", "Looking up…");
+  try {
+    const j = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&name=${encodeURIComponent(q)}`)).json();
+    if (!j.results?.length) { set("#wx-result", "No place with that name."); return; }
+    const p = j.results[0]; saveLocation(p.name + (p.country_code ? ", " + p.country_code : ""), p.latitude, p.longitude);
+  } catch (e) { set("#wx-result", "Couldn't look it up – check the internet."); }
+}
+$("#city-go").onclick = lookupCity;
+$("#city").onkeydown = e => { if (e.key === "Enter") lookupCity(); };
+$("#geo").onclick = () => {
+  if (!navigator.geolocation || !window.isSecureContext) { set("#wx-result", "This page can't ask for your location – type a city."); return; }
+  set("#wx-result", "Waiting for your location…");
+  navigator.geolocation.getCurrentPosition(p => saveLocation("My location", +p.coords.latitude.toFixed(3), +p.coords.longitude.toFixed(3)),
+    () => set("#wx-result", "Location not shared – type a city."), { maximumAge: 600000 });
+};
+
+// ---- settings: saved as soon as they change --------------------------------------------
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+$("#w-days").innerHTML = DAYS.map((d, i) => `<label><input type="checkbox" data-day="${i}"> ${d}</label>`).join("");
+let editingUntil = 0;
+function fillSettings(s) {
+  set("#m-night", [s.night.on ? `Dim ${s.night.from}–${s.night.to}` : "", s.wake.on ? `sunrise ${s.wake.time}` : ""].filter(Boolean).join(" · ") || "Off");
+  if (Date.now() < editingUntil) return;
+  $("#n-on").checked = s.night.on; $("#n-from").value = s.night.from; $("#n-to").value = s.night.to; $("#n-b").value = s.night.brightness;
+  $("#w-on").checked = s.wake.on; $("#w-time").value = s.wake.time; $("#w-min").value = s.wake.minutes;
+  $$("[data-day]").forEach(c => c.checked = s.wake.days.includes(+c.dataset.day));
+  $("#g-two").checked = s.gestures.two_finger; $("#g-hold").checked = s.gestures.hold;
+  $("#g-ble").checked = s.network?.bluetooth ?? true; $("#g-hot").checked = s.network?.hotspot ?? true; $("#g-nyd").checked = s.new_year_in_displays;
+}
+function autosave(selector, build) {
+  $$(selector).forEach(i => {
+    i.addEventListener("input", () => editingUntil = Date.now() + 8000);
+    i.addEventListener("change", async () => {
+      const r = await call({ cmd: "settings", settings: build() });
+      toast(r.ok ? "Saved ✓" : "Not saved: " + (r.error || ""));
+      if (r.ok) { editingUntil = 0; refresh(); }
+    });
+  });
+}
+autosave("#p-night input", () => ({
+  night: { on: $("#n-on").checked, from: $("#n-from").value, to: $("#n-to").value, brightness: +$("#n-b").value },
+  wake: { on: $("#w-on").checked, time: $("#w-time").value, minutes: +$("#w-min").value, days: $$("[data-day]").filter(c => c.checked).map(c => +c.dataset.day) } }));
+autosave("#g-two, #g-hold", () => ({ gestures: { two_finger: $("#g-two").checked, hold: $("#g-hold").checked } }));
+autosave("#g-ble, #g-hot", () => ({ network: { bluetooth: $("#g-ble").checked, hotspot: $("#g-hot").checked } }));
+autosave("#g-nyd", () => ({ new_year_in_displays: $("#g-nyd").checked }));
+$("#forget").onclick = async () => {
+  if (!confirm("Every phone and computer will have to pair again, this one too. Continue?")) return;
+  const r = await call({ cmd: "forget_devices" });
+  if (r.ok) { store.del("token-" + link.kind); store.del("setup-done"); ready = false; showScreen("pair"); }
+};
+$("#open-guide").onclick = () => location.hash = "guide";
+
+// ===========================================================================
+// Quick guide: 5 steps, each with the lamp showing what the words say
+// ===========================================================================
+const guideLamp = new Lamp($("#guide-lamp"));
+lampFrame($("#guide-lamp")).style.setProperty("--lw", "min(105px, 14dvh)");
+$("#guide-lamp").width = 110; $("#guide-lamp").height = 220;
+const GUIDE = [
+  { title: "Two sides to the lamp", scenes: [["lava", "The lamp: lava"], ["aquarium", "The lamp: aquarium"], ["weather:partly", "The displays: weather"], ["time", "The displays: time of day"]],
+    text: "The lamp side shows lava or an aquarium. The display side shows the weather or the time of day. Choose here in the app, or on the lamp itself." },
+  { title: "Switch side by touch", scenes: [["lava", "Turn two fingers…", "two"], ["weather:clear", "…light sweeps up into the displays", "two"], ["weather:clear", "Or hold one finger 2 s…", "hold"], ["lava", "…light sweeps down into the lamp", "hold"]],
+    text: "Two fingers on opposite sides of the base, turned the same way – like opening a jar. Or hold one finger for 2 seconds." },
+  { title: "Next colour or display", scenes: [["theme:0", "Classic", "one"], ["theme:1", "Ocean", "one"], ["theme:2", "Purple", "one"], ["theme:4", "Sunset", "one"]],
+    text: "Slide one finger round the base. On the display side, dots at the top show which display is on: 1 weather, 2 time of day." },
+  { title: "Reading the displays", scenes: [["weather:rain", "Weather: the sky outside now"], ["time", "Time of day: the real sun and moon"]],
+    text: "Time of day: the lamp is the horizon all round you, and the sun and moon sit where they really are – the sun climbs in the morning and sinks at dusk. Tap the base for a thermometer: blue cold, red warm." },
+  { title: "Taps", scenes: [["lava", "Lava: a ball of light", "tap"], ["aquarium", "10 quick taps: the aquarium", "taps"]],
+    text: "One tap on the lava sends up a ball of light. Ten quick taps on one sensor turn the aquarium on or off." },
+  { title: "Everything else is in the menu", scenes: [["lava", ""]],
+    text: "Tap ☰ for the lamp's health, night dimming, a sunrise alarm, the New Year show and Wi-Fi." },
+];
+// gesture list on the Touch controls page, with the same drawings
+[["one", "Slide one finger round", "Next colour, or next display"], ["two", "Two fingers, turn", "Switch between lamp and displays"],
+ ["hold", "Hold 2 seconds", "Also switches"], ["tap", "Tap", "Lava: light ball · displays: thermometer"], ["taps", "10 quick taps", "Aquarium on / off"]].forEach(([k, t, d]) => {
+  const row = document.createElement("div"); row.appendChild(sensorRing(k, 64));
+  row.insertAdjacentHTML("beforeend", `<div><b>${t}</b><small>${d}</small></div>`); $("#gest").appendChild(row);
+});
+let gStep = 0, gScene = 0, gTimer = null;
+$("#g-dots").innerHTML = GUIDE.map(() => "<i></i>").join("");
+function guideStart() { gStep = 0; guideShow(); }
+function guideScene() {
+  const sc = GUIDE[gStep].scenes, [id, label, ring] = sc[gScene % sc.length];
+  set("#g-label", label);
+  const box = $("#g-ring");
+  if (box.dataset.kind !== (ring || "")) { box.dataset.kind = ring || ""; box.innerHTML = ""; if (ring) box.appendChild(sensorRing(ring, 130)); }
+  if (id.startsWith("theme:")) { guideLamp.theme = +id.slice(6); guideLamp.setScene("lava"); }
+  else if (id.startsWith("sweep")) { guideLamp.setScene("lava"); }
+  else { if (id === "lava") guideLamp.theme = 0; guideLamp.setScene(id); }
+  gScene++;
+}
+function guideShow() {
+  const g = GUIDE[gStep];
+  set("#g-title", g.title); set("#g-text", g.text);
+  $$("#g-dots i").forEach((d, k) => d.classList.toggle("on", k === gStep));
+  $("#g-prev").style.visibility = gStep ? "visible" : "hidden";
+  $("#g-next").textContent = gStep === GUIDE.length - 1 ? "Done" : "Next";
+  gScene = 0; clearInterval(gTimer); guideScene(); gTimer = setInterval(guideScene, 2600);
+}
+$("#g-next").onclick = () => { if (gStep < GUIDE.length - 1) { gStep++; guideShow(); } else { clearInterval(gTimer); store.set("tour-seen", "1"); ready ? goHome() : showScreen("welcome"); } };
+$("#g-prev").onclick = () => { if (gStep) { gStep--; guideShow(); } };
+
+// ===========================================================================
+// Health charts: two separate charts (°C and W never share an axis)
+// ===========================================================================
+let hours = 6;
+$$("#range button").forEach(b => b.onclick = () => { hours = +b.dataset.h; $$("#range button").forEach(x => x.setAttribute("aria-pressed", x === b)); loadHistory(); });
+setInterval(() => { if (current === "health") loadHistory(); }, 60000);
+async function loadHistory() {
+  const r = await call({ cmd: "history", hours, points: link?.kind === "ble" ? 120 : 240 });
+  if (!r.ok) return;
+  const rows = r.rows || [];
+  set("#hist-note", rows.length < 2 ? "Collecting – fills in over the next minutes" : `Last ${hours} h`);
+  const t = rows.map(x => x[0] * 1000);
+  lineChart($("#ch-temp"), t, [{ name: "Processor", colour: "var(--series-temp)", values: rows.map(x => x[1]), unit: "°C", digits: 0 }], { min: 30, max: 85, guides: [75] });
+  lineChart($("#ch-power"), t, [
+    { name: "LEDs", colour: "var(--series-led)", values: rows.map(x => x[3]), unit: "W", digits: 1 },
+    { name: "Raspberry Pi", colour: "var(--series-pi)", values: rows.map(x => x[4]), unit: "W", digits: 1 }], { min: 0 });
+  const fmt = (v, d) => v == null ? "–" : v.toFixed(d);
+  $("#hist-table").innerHTML = `<table class="data"><thead><tr><th>Time</th><th>°C</th><th>LEDs W</th><th>Pi W</th><th>Supply V</th></tr></thead><tbody>${
+    rows.slice().reverse().map(x => `<tr><td>${new Date(x[0] * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</td><td>${fmt(x[1], 0)}</td><td>${fmt(x[3], 1)}</td><td>${fmt(x[4], 1)}</td><td>${fmt(x[2], 2)}</td></tr>`).join("")}</tbody></table>`;
+}
+function lineChart(box, times, series, opt = {}) {
+  const svg = box.querySelector("svg");
+  const W = Math.max(280, box.clientWidth || 500), H = 140, L = 34, R = 10, T = 8, B = 22;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const all = series.flatMap(s => s.values).filter(v => v != null);
+  if (times.length < 2 || !all.length) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="var(--muted)" font-size="12">No data yet</text>`; return; }
+  let lo = Math.min(opt.min ?? Infinity, ...all), hi = Math.max(...all, opt.max ?? -Infinity);
+  if (opt.max != null && Math.max(...all) < opt.max * 0.8) hi = Math.max(...all) * 1.15 + 1;
+  if (hi - lo < 1) hi = lo + 1;
+  const t0 = times[0], t1 = times[times.length - 1];
+  const x = t => L + (t - t0) / (t1 - t0 || 1) * (W - L - R), y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  let g = niceTicks(lo, hi, 4).map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v}</text>`).join("");
+  (opt.guides || []).filter(v => v <= hi && v >= lo).forEach(v => g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--warn)" stroke-dasharray="4 4" stroke-width="1"/><text x="${W - R}" y="${y(v) - 4}" text-anchor="end" font-size="10" fill="var(--muted)">dims at ${v}</text>`);
+  const nT = Math.min(5, Math.floor((W - L) / 90));
+  for (let i = 0; i <= nT; i++) { const tt = t0 + (t1 - t0) * i / nT; g += `<text x="${x(tt)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === nT ? "end" : "middle"}" font-size="11" fill="var(--muted)">${new Date(tt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</text>`; }
+  series.forEach(s => {
+    let d = "", pen = false;
+    s.values.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + x(times[i]).toFixed(1) + " " + y(v).toFixed(1); pen = true; });
+    g += `<path d="${d}" fill="none" stroke="${s.colour}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  });
+  g += `<g class="hover" visibility="hidden"><line y1="${T}" y2="${H - B}" stroke="var(--muted)" stroke-width="1"/>${series.map(s => `<circle r="4" fill="${s.colour}" stroke="var(--panel)" stroke-width="2"/>`).join("")}</g>`;
+  g += `<rect x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent"/>`;
+  svg.innerHTML = g;
+  let tip = box.querySelector(".tip"); if (!tip) { tip = document.createElement("div"); tip.className = "tip"; tip.hidden = true; box.appendChild(tip); }
+  const hov = svg.querySelector(".hover");
+  const move = e => {
+    const rect = svg.getBoundingClientRect(), px = (e.clientX - rect.left) / rect.width * W;
+    const tt = t0 + (px - L) / (W - L - R) * (t1 - t0);
+    let i = 0; times.forEach((v, k) => { if (Math.abs(v - tt) < Math.abs(times[i] - tt)) i = k; });
+    hov.setAttribute("visibility", "visible");
+    hov.querySelector("line").setAttribute("x1", x(times[i])); hov.querySelector("line").setAttribute("x2", x(times[i]));
+    hov.querySelectorAll("circle").forEach((c, k) => { const v = series[k].values[i]; c.setAttribute("visibility", v == null ? "hidden" : "visible"); if (v != null) { c.setAttribute("cx", x(times[i])); c.setAttribute("cy", y(v)); } });
+    tip.hidden = false;
+    tip.innerHTML = `<div class="muted">${new Date(times[i]).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>` + series.map(s => `<div><i style="background:${s.colour}"></i>${s.name}: <b>${s.values[i] == null ? "–" : s.values[i].toFixed(s.digits)} ${s.unit}</b></div>`).join("");
+    tip.style.left = Math.min(rect.width - 70, Math.max(70, x(times[i]) / W * rect.width)) + "px"; tip.style.top = (svg.offsetTop + 4) + "px";
+  };
+  svg.onpointermove = move; svg.onpointerdown = move;
+  svg.onpointerleave = () => { hov.setAttribute("visibility", "hidden"); tip.hidden = true; };
+}
+function niceTicks(lo, hi, n) {
+  const step0 = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 5, 10].map(k => k * mag).find(s => s >= step0);
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+
+// ===========================================================================
+// Demo (no lamp)
+// ===========================================================================
+const D = { mode: "lava", theme: "Classic", bright: 15, ny: -1, s: null };
+function demoStatus() {
+  const disp = ["weather", "sky"].includes(D.mode);
+  D.s = D.s || { night: { on: false, from: "23:00", to: "07:00", brightness: 4 }, wake: { on: false, time: "07:00", minutes: 20, days: [0, 1, 2, 3, 4] },
+    gestures: { two_finger: true, hold: true }, network: { bluetooth: true, hotspot: true }, new_year_in_displays: false };
+  return { ok: true, mode: D.mode === "aquarium" ? "aquarium" : "lava", group: disp ? "displays" : "lamp", view: disp ? D.mode : "weather", theme: D.theme,
+    showing: D.ny >= 0 ? "New Year · " + NY_STAGES[D.ny].name : D.mode === "lava" ? "Lava · " + D.theme : NAMES[D.mode],
+    led_ma: (6.5 + Math.random()) / 5.04 * 1000, power: { pi_w: 2.8 + Math.random() * 0.3 }, health: { level: "ok", temp: 46 + Math.random() * 2, volts: 5.04 },
+    network: { online: true, ssid: "Home Wi-Fi", ble: true }, link: { paired_devices: 1 },
+    new_year: { active: D.ny >= 0, manual: true, index: D.ny, label: D.ny >= 0 ? NY_STAGES[D.ny].name : "" },
+    weather: { location: { name: "Copenhagen", lat: 55.68, lon: 12.57 }, now: { kind: "partly", name: "Partly cloudy", temp: 4 } },
+    settings: { brightness: D.bright, ...D.s } };
+}
+function demo(req) {
+  if (req.cmd === "status") return demoStatus();
+  if (req.cmd === "history") {
+    const now = Date.now() / 1000, n = 180, rows = [];
+    for (let i = 0; i < n; i++) { const t = now - (n - i) * hours * 3600 / n, k = i / n; rows.push([t, 44 + 4 * Math.sin(k * 6) + Math.random(), 5.04, 7 + 1.5 * Math.sin(k * 9) + Math.random() * 0.3, 2.8 + Math.random() * 0.3]); }
+    return { ok: true, rows };
+  }
+  if (req.cmd === "set") {
+    if (req.mode) { D.mode = req.mode; D.ny = -1; }
+    if (req.theme) { D.theme = req.theme; D.mode = "lava"; D.ny = -1; }
+    if (req.brightness) D.bright = req.brightness;
+  }
+  if (req.cmd === "settings" && req.settings) { demoStatus(); Object.assign(D.s, req.settings); }
+  if (req.cmd === "new_year") D.ny = req.action === "auto" ? -1 : req.index;
+  return { ok: true, demo: true };
+}
+
+// ===========================================================================
+// Start
+// ===========================================================================
+welcomeText();
+showScreen("welcome");
+if (FROM_LAMP) {
+  // Served by the lamp itself: connect straight away over Wi-Fi.
+  $("#connect").hidden = true; $("#demo").hidden = true; $("#help-btn").hidden = true;
+  $("#w-title").textContent = "Your lava lamp"; $("#w-sub").textContent = "Connecting…";
+  afterConnect(new HttpLink()).catch(() => { $("#w-sub").textContent = "The lamp isn't answering. Reload the page in a moment."; });
+} else if (hasBle && store.get("token-ble") && navigator.bluetooth.getDevices) {
+  // Returning user: reconnect to the lamp this browser already knows, without the Bluetooth list.
+  (async () => {
+    const d = (await navigator.bluetooth.getDevices().catch(() => [])).find(x => x.name === "Lavalamp");
+    if (!d) return;
+    $("#welcome-msg").textContent = "Reconnecting…";
+    const l = new BleLink(d);
+    try { await Promise.race([l.open(), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 8000))]); await afterConnect(l); }
+    catch (e) { l.closing = true; $("#welcome-msg").textContent = ""; }
+  })();
+}
+</script>
+</body>
+</html>
