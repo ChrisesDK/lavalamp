@@ -89,6 +89,11 @@
   .live::before, .badge::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: .35rem; vertical-align: middle; }
   .modes button[aria-pressed="true"] { color: var(--text); border-color: var(--lava); background: #33201a; }
   .ctl-row { display: flex; align-items: center; gap: .6rem; width: 100%; margin-top: .65rem; min-height: 40px; justify-content: center; }
+  .styles { display: flex; gap: .5rem; justify-content: center; }
+  .styles button { width: 48px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .styles button[aria-pressed="true"] { color: var(--text); border-color: var(--lava); background: #33201a; }
+  .meter { height: 10px; border-radius: 5px; background: var(--panel-2); overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--lava), #ffd27a); transition: width .2s; }
   .swatches { display: flex; gap: .5rem; justify-content: center; }
   .swatches button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
   .swatches button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px var(--bg) inset; }
@@ -241,7 +246,13 @@
       <i class="sep" aria-hidden="true"></i>
       <button data-mode="weather" aria-label="Weather now" title="Weather now"><i data-icon="cloud-sun" data-size="26"></i></button>
       <button data-mode="sky" aria-label="Time of day" title="Time of day"><i data-icon="clock" data-size="26"></i></button>
+      <span class="sep"></span>
+      <button data-mode="party" aria-label="Party: the lamp reacts to sound" title="Party"><i data-icon="audio-lines" data-size="26"></i></button>
     </div>
+    <div class="ctl-row" id="party-row" hidden><div class="styles" role="group" aria-label="Party effect">
+      <button data-party="bars" aria-label="Bars" title="Bars"><i data-icon="chart-no-axes-column" data-size="22"></i></button>
+      <button data-party="lava" aria-label="Dancing lava" title="Dancing lava"><i data-icon="lava" data-size="22"></i></button>
+      <button data-party="rings" aria-label="Rings" title="Rings"><i data-icon="radio" data-size="22"></i></button></div></div>
     <div class="ctl-row" id="colour-row"><div class="swatches" id="swatches" role="group" aria-label="Lava colour"></div></div>
     <div class="ctl-row"><span class="dim-ico"><i data-icon="sun-dim" data-size="20"></i></span><input type="range" id="bright" min="1" max="15" value="15" aria-label="Brightness"><span class="dim-ico"><i data-icon="sun" data-size="22"></i></span></div>
     <button class="glance" id="glance">Health <b id="g-state">–</b> · <span id="g-nums">–</span><i data-icon="chevron-right" data-size="16"></i></button>
@@ -323,6 +334,21 @@
     </div>
   </section>
 
+  <section class="page" id="p-mic" hidden>
+    <div class="page-head"><button class="icon-btn back" aria-label="Back"><i data-icon="chevron-left"></i></button><h1>Party &amp; microphone</h1></div>
+    <div class="card">
+      <p class="muted small" style="margin-top:0">In Party the lamp reacts to sound: bars, dancing lava or rings. It follows the beat and adjusts to loud or quiet music by itself.</p>
+      <p class="small" style="margin-bottom:.3rem">Hearing now</p>
+      <div class="meter" aria-hidden="true"><i id="mic-level"></i></div>
+      <p class="small muted" id="mic-note" style="margin:.4rem 0 0"></p>
+    </div>
+    <div class="card">
+      <label class="small" for="g-sens">Sensitivity</label>
+      <input type="range" id="g-sens" min="0" max="100" step="5" style="width:100%">
+      <p class="muted small" style="margin:.3rem 0 0">Higher reacts to quieter sound. If it reacts in a silent room, turn the small screw (trimmer) on the microphone board until its light goes off.</p>
+    </div>
+  </section>
+
   <section class="page" id="p-touch" hidden>
     <div class="page-head"><button class="icon-btn back" aria-label="Back"><i data-icon="chevron-left"></i></button><h1>Touch controls</h1></div>
     <div class="card">
@@ -362,6 +388,7 @@
     <a href="#health" data-need><b>Health</b><small id="m-health">–</small></a>
     <a href="#night" data-need><b>Night &amp; wake-up</b><small id="m-night">–</small></a>
     <a href="#events" data-need><b>Time-based events</b><small id="m-ny">New Year's Eve</small></a>
+    <a href="#mic" data-need><b>Party &amp; microphone</b><small id="m-mic">Sound you can see</small></a>
     <a href="#location" data-need><b>Location</b><small id="m-loc">–</small></a>
     <a href="#network" data-need><b>Wi-Fi &amp; Bluetooth</b><small id="m-net">–</small></a>
     <a href="#touch"><b>Touch controls</b><small>Gestures on the base</small></a>
@@ -409,7 +436,7 @@
 <script>
 "use strict";
 // Icons: Lucide (lucide.dev, ISC licence, (c) Lucide Icons and Contributors), plus a lava lamp drawn in the same style.
-const ICONS = {"chevron-left": "<path d=\"m15 18-6-6 6-6\" />", "chevron-right": "<path d=\"m9 18 6-6-6-6\" />", "clock": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M12 6v6l4 2\" />", "cloud-sun": "<path d=\"M12 2v2\" /> <path d=\"m4.93 4.93 1.41 1.41\" /> <path d=\"M20 12h2\" /> <path d=\"m19.07 4.93-1.41 1.41\" /> <path d=\"M15.947 12.65a4 4 0 0 0-5.925-4.128\" /> <path d=\"M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6\" />", "eye-off": "<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49\" /> <path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\" /> <path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\" /> <path d=\"m2 2 20 20\" />", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />", "fish": "<path d=\"M6.5 12c.94-3.46 4.94-6 8.5-6s6.06 2.54 7 6c-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6\" /> <path d=\"M18 12v.5\" /> <path d=\"M16 17.93a9.77 9.77 0 0 1 0-11.86\" /> <path d=\"M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33\" /> <path d=\"M10.46 7.26C10.2 5.88 9.17 4.24 8 3h5.8a2 2 0 0 1 1.98 1.67l.23 1.4\" /> <path d=\"m16.01 17.93-.23 1.4A2 2 0 0 1 13.8 21H9.5a5.96 5.96 0 0 0 1.49-3.98\" />", "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\" /> <path d=\"M7 11V7a5 5 0 0 1 10 0v4\" />", "menu": "<path d=\"M4 5h16\" /> <path d=\"M4 12h16\" /> <path d=\"M4 19h16\" />", "pointer": "<path d=\"M22 14a8 8 0 0 1-8 8\" /> <path d=\"M18 11v-1a2 2 0 0 0-2-2 2 2 0 0 0-2 2\" /> <path d=\"M14 10V9a2 2 0 0 0-2-2 2 2 0 0 0-2 2v1\" /> <path d=\"M10 9.5V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v10\" /> <path d=\"M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\" />", "sun-dim": "<circle cx=\"12\" cy=\"12\" r=\"4\" /> <path d=\"M12 4h.01\" /> <path d=\"M20 12h.01\" /> <path d=\"M12 20h.01\" /> <path d=\"M4 12h.01\" /> <path d=\"M17.657 6.343h.01\" /> <path d=\"M17.657 17.657h.01\" /> <path d=\"M6.343 17.657h.01\" /> <path d=\"M6.343 6.343h.01\" />", "sun-moon": "<path d=\"M12 2v2\" /> <path d=\"M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715\" /> <path d=\"M16 12a4 4 0 0 0-4-4\" /> <path d=\"m19 5-1.256 1.256\" /> <path d=\"M20 12h2\" />", "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\" /> <path d=\"M12 2v2\" /> <path d=\"M12 20v2\" /> <path d=\"m4.93 4.93 1.41 1.41\" /> <path d=\"m17.66 17.66 1.41 1.41\" /> <path d=\"M2 12h2\" /> <path d=\"M20 12h2\" /> <path d=\"m6.34 17.66-1.41 1.41\" /> <path d=\"m19.07 4.93-1.41 1.41\" />", "wifi": "<path d=\"M12 20h.01\" /> <path d=\"M2 8.82a15 15 0 0 1 20 0\" /> <path d=\"M5 12.859a10 10 0 0 1 14 0\" /> <path d=\"M8.5 16.429a5 5 0 0 1 7 0\" />", "x": "<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />", "lava": "<path d=\"M9 2h6l1 3H8z\" /><path d=\"M8 5 6 16h12L16 5\" /><path d=\"M6 16l1.5 6h9L18 16\" /><circle cx=\"11\" cy=\"12\" r=\"1.6\" /><circle cx=\"13.6\" cy=\"8.4\" r=\"1\" />"};
+const ICONS = {"chevron-left": "<path d=\"m15 18-6-6 6-6\" />", "chevron-right": "<path d=\"m9 18 6-6-6-6\" />", "clock": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M12 6v6l4 2\" />", "cloud-sun": "<path d=\"M12 2v2\" /> <path d=\"m4.93 4.93 1.41 1.41\" /> <path d=\"M20 12h2\" /> <path d=\"m19.07 4.93-1.41 1.41\" /> <path d=\"M15.947 12.65a4 4 0 0 0-5.925-4.128\" /> <path d=\"M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6\" />", "eye-off": "<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49\" /> <path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\" /> <path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\" /> <path d=\"m2 2 20 20\" />", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />", "fish": "<path d=\"M6.5 12c.94-3.46 4.94-6 8.5-6s6.06 2.54 7 6c-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6\" /> <path d=\"M18 12v.5\" /> <path d=\"M16 17.93a9.77 9.77 0 0 1 0-11.86\" /> <path d=\"M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33\" /> <path d=\"M10.46 7.26C10.2 5.88 9.17 4.24 8 3h5.8a2 2 0 0 1 1.98 1.67l.23 1.4\" /> <path d=\"m16.01 17.93-.23 1.4A2 2 0 0 1 13.8 21H9.5a5.96 5.96 0 0 0 1.49-3.98\" />", "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\" /> <path d=\"M7 11V7a5 5 0 0 1 10 0v4\" />", "menu": "<path d=\"M4 5h16\" /> <path d=\"M4 12h16\" /> <path d=\"M4 19h16\" />", "pointer": "<path d=\"M22 14a8 8 0 0 1-8 8\" /> <path d=\"M18 11v-1a2 2 0 0 0-2-2 2 2 0 0 0-2 2\" /> <path d=\"M14 10V9a2 2 0 0 0-2-2 2 2 0 0 0-2 2v1\" /> <path d=\"M10 9.5V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v10\" /> <path d=\"M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\" />", "sun-dim": "<circle cx=\"12\" cy=\"12\" r=\"4\" /> <path d=\"M12 4h.01\" /> <path d=\"M20 12h.01\" /> <path d=\"M12 20h.01\" /> <path d=\"M4 12h.01\" /> <path d=\"M17.657 6.343h.01\" /> <path d=\"M17.657 17.657h.01\" /> <path d=\"M6.343 17.657h.01\" /> <path d=\"M6.343 6.343h.01\" />", "sun-moon": "<path d=\"M12 2v2\" /> <path d=\"M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715\" /> <path d=\"M16 12a4 4 0 0 0-4-4\" /> <path d=\"m19 5-1.256 1.256\" /> <path d=\"M20 12h2\" />", "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\" /> <path d=\"M12 2v2\" /> <path d=\"M12 20v2\" /> <path d=\"m4.93 4.93 1.41 1.41\" /> <path d=\"m17.66 17.66 1.41 1.41\" /> <path d=\"M2 12h2\" /> <path d=\"M20 12h2\" /> <path d=\"m6.34 17.66-1.41 1.41\" /> <path d=\"m19.07 4.93-1.41 1.41\" />", "wifi": "<path d=\"M12 20h.01\" /> <path d=\"M2 8.82a15 15 0 0 1 20 0\" /> <path d=\"M5 12.859a10 10 0 0 1 14 0\" /> <path d=\"M8.5 16.429a5 5 0 0 1 7 0\" />", "x": "<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />", "lava": "<path d=\"M9 2h6l1 3H8z\" /><path d=\"M8 5 6 16h12L16 5\" /><path d=\"M6 16l1.5 6h9L18 16\" /><circle cx=\"11\" cy=\"12\" r=\"1.6\" /><circle cx=\"13.6\" cy=\"8.4\" r=\"1\" />", "audio-lines": "<path d=\"M2 10v3\" /> <path d=\"M6 6v11\" /> <path d=\"M10 3v18\" /> <path d=\"M14 8v7\" /> <path d=\"M18 5v13\" /> <path d=\"M22 10v3\" />", "chart-no-axes-column": "<path d=\"M5 21v-6\" /> <path d=\"M12 21V3\" /> <path d=\"M19 21V9\" />", "radio": "<path d=\"M16.247 7.761a6 6 0 0 1 0 8.478\" /> <path d=\"M19.075 4.933a10 10 0 0 1 0 14.134\" /> <path d=\"M4.925 19.067a10 10 0 0 1 0-14.134\" /> <path d=\"M7.753 16.239a6 6 0 0 1 0-8.478\" /> <circle cx=\"12\" cy=\"12\" r=\"2\" />"};
 function icon(name, size = 24) {
   return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 }
@@ -524,7 +551,7 @@ async function call(req) {
 // so the back button and the menu never leave the app or drop the connection.
 // ===========================================================================
 const SCREENS = ["welcome", "pair", "wifi", "home"];
-const PAGES = ["health", "night", "events", "location", "network", "touch", "guide", "about"];
+const PAGES = ["health", "night", "events", "mic", "location", "network", "touch", "guide", "about"];
 const OPEN_PAGES = ["touch", "guide", "about"];          // readable without a lamp
 let current = "welcome";
 
@@ -539,6 +566,7 @@ function showScreen(name) {
   if (name === "pair") startPairing();
   if (name === "home") startHome();
   if (name === "health") loadHistory();
+  if (name === "mic") timers.push(setInterval(refresh, link?.kind === "ble" ? 1200 : 500));
   if (name === "guide") guideStart();
   window.scrollTo(0, 0);
 }
@@ -815,6 +843,9 @@ function explain(r, mode) {
     aquarium: "Fish swim around. Tap the base to feed them.",
     weather: w ? `The sky outside right now: ${w.name.toLowerCase()}, ${Math.round(w.temp)} °C.` : "The sky outside right now – needs Wi-Fi.",
     sky: skyWords(r.weather?.location),
+    party: r.microphone === false ? "Party needs the microphone – see Party & microphone in the menu." :
+      { bars: "Bars jump with the music. Tap the base for a ripple.", lava: "The lava dances to the music: faster when it's loud, a new blob on the beat.",
+        rings: "Every beat sends a ring of light up the glass. Tap the base for a ripple." }[r.party] || "",
   }[mode] || "";
 }
 // Time of day in words: where the real sun and moon are now.
@@ -833,9 +864,10 @@ async function refresh() {
   const r = await call({ cmd: "status" });
   if (!r.ok) return;
   status = r;
-  const mode = r.mode === "aquarium" ? "aquarium" : r.group === "lamp" ? "lava" : r.view;
-  markMode(mode); markTheme(r.theme);
-  $("#colour-row").hidden = mode !== "lava";
+  const mode = r.mode === "aquarium" ? "aquarium" : r.group === "lamp" ? "lava" : r.group === "party" ? "party" : r.view;
+  markMode(mode); markTheme(r.theme); markParty(r.party);
+  $("#colour-row").hidden = mode !== "lava"; $("#party-row").hidden = mode !== "party";
+  micShow(r);
   if (document.activeElement !== $("#bright")) { $("#bright").value = r.settings.brightness; showBright(); }
   set("#caption", r.showing);
   if (r.weather?.location?.lat != null) sim.location = r.weather.location;
@@ -876,12 +908,21 @@ function picture() {
   if (r.mode === "aquarium") sim.setScene("aquarium");
   else if (r.new_year?.active && r.group === "lamp") sim.setScene("ny:" + NY_STAGES[Math.max(0, r.new_year.index)].id);
   else if (r.group === "lamp") { sim.theme = Math.max(0, THEMES.findIndex(t => t.name === r.theme)); sim.setScene("lava"); }
+  else if (r.group === "party") { sim.theme = Math.max(0, THEMES.findIndex(t => t.name === r.theme)); sim.setScene("party:" + (r.party || "bars")); }
   else if (r.view === "sky") sim.setScene("time");
   else sim.setScene("weather:" + (r.weather?.now?.kind || "cloudy"));
 }
 
 const markMode = m => $$("[data-mode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === m));
-$$("[data-mode]").forEach(b => b.onclick = async () => { markMode(b.dataset.mode); $("#colour-row").hidden = b.dataset.mode !== "lava"; await call({ cmd: "set", mode: b.dataset.mode }); refresh(); });
+$$("[data-mode]").forEach(b => b.onclick = async () => { markMode(b.dataset.mode); $("#colour-row").hidden = b.dataset.mode !== "lava"; $("#party-row").hidden = b.dataset.mode !== "party"; await call({ cmd: "set", mode: b.dataset.mode }); refresh(); });
+const markParty = p => $$("[data-party]").forEach(b => b.setAttribute("aria-pressed", b.dataset.party === p));
+$$("[data-party]").forEach(b => b.onclick = async () => { markParty(b.dataset.party); await call({ cmd: "set", party: b.dataset.party }); refresh(); });
+// Party & microphone page: a live "hearing now" bar while the page is open.
+function micShow(r) {
+  if (r.sound_level != null) $("#mic-level").style.width = Math.round(100 * r.sound_level) + "%";
+  set("#mic-note", r.microphone === false ? "No microphone found. Check the wiring: VCC to 3.3 V, GND, OUT to GPIO17 (pin 11)." : "Play some music – the bar should jump with the beat.");
+  set("#m-mic", r.group === "party" ? "On: " + (r.party_names?.[r.party] || "") : "Sound you can see");
+}
 const sw = $("#swatches");
 THEMES.forEach(th => {
   const b = document.createElement("button");
@@ -946,6 +987,7 @@ function fillSettings(s) {
   $$("[data-day]").forEach(c => c.checked = s.wake.days.includes(+c.dataset.day));
   $("#g-two").checked = s.gestures.two_finger; $("#g-hold").checked = s.gestures.hold;
   $("#g-ble").checked = s.network?.bluetooth ?? true; $("#g-hot").checked = s.network?.hotspot ?? true; $("#g-nyd").checked = s.new_year_in_displays;
+  if (document.activeElement !== $("#g-sens")) $("#g-sens").value = s.party?.sensitivity ?? 50;
 }
 function autosave(selector, build) {
   $$(selector).forEach(i => {
@@ -963,6 +1005,7 @@ autosave("#p-night input", () => ({
 autosave("#g-two, #g-hold", () => ({ gestures: { two_finger: $("#g-two").checked, hold: $("#g-hold").checked } }));
 autosave("#g-ble, #g-hot", () => ({ network: { bluetooth: $("#g-ble").checked, hotspot: $("#g-hot").checked } }));
 autosave("#g-nyd", () => ({ new_year_in_displays: $("#g-nyd").checked }));
+autosave("#g-sens", () => ({ party: { sensitivity: +$("#g-sens").value } }));
 $("#forget").onclick = async () => {
   if (!confirm("Every phone and computer will have to pair again, this one too. Continue?")) return;
   const r = await call({ cmd: "forget_devices" });
@@ -977,22 +1020,22 @@ const guideLamp = new Lamp($("#guide-lamp"));
 lampFrame($("#guide-lamp")).style.setProperty("--lw", "min(105px, 14dvh)");
 $("#guide-lamp").width = 110; $("#guide-lamp").height = 220;
 const GUIDE = [
-  { title: "Two sides to the lamp", scenes: [["lava", "The lamp: lava"], ["aquarium", "The lamp: aquarium"], ["weather:partly", "The displays: weather"], ["time", "The displays: time of day"]],
-    text: "The lamp side shows lava or an aquarium. The display side shows the weather or the time of day. Choose here in the app, or on the lamp itself." },
-  { title: "Switch side by touch", scenes: [["lava", "Turn two fingers…", "two"], ["weather:clear", "…light sweeps up into the displays", "two"], ["weather:clear", "Or hold one finger 2 s…", "hold"], ["lava", "…light sweeps down into the lamp", "hold"]],
-    text: "Two fingers on opposite sides of the base, turned the same way – like opening a jar. Or hold one finger for 2 seconds." },
-  { title: "Next colour or display", scenes: [["theme:0", "Classic", "one"], ["theme:1", "Ocean", "one"], ["theme:2", "Purple", "one"], ["theme:4", "Sunset", "one"]],
-    text: "Slide one finger round the base. On the display side, dots at the top show which display is on: 1 weather, 2 time of day." },
+  { title: "Three sides to the lamp", scenes: [["lava", "The lamp: lava"], ["aquarium", "The lamp: aquarium"], ["weather:partly", "The displays: weather"], ["time", "The displays: time of day"], ["party:bars", "Party: it hears music"]],
+    text: "The lamp shows lava or an aquarium. The displays show the weather or the time of day. Party reacts to music. Choose here in the app, or on the lamp itself." },
+  { title: "Switch side by touch", scenes: [["lava", "Turn two fingers…", "two"], ["weather:clear", "…light sweeps up into the displays", "two"], ["party:rings", "Again: into Party", "two"], ["lava", "Again: back to the lamp", "hold"]],
+    text: "Two fingers on opposite sides of the base, turned the same way – like opening a jar – go to the next side: lamp, displays, party. Or hold one finger for 2 seconds." },
+  { title: "Next colour, display or effect", scenes: [["theme:0", "Classic", "one"], ["theme:1", "Ocean", "one"], ["theme:2", "Purple", "one"], ["theme:4", "Sunset", "one"]],
+    text: "Slide one finger round the base. Dots at the top show which display or party effect is on: 1 weather, 2 time of day – or 1 bars, 2 dancing lava, 3 rings." },
   { title: "Reading the displays", scenes: [["weather:rain", "Weather: the sky outside now"], ["time", "Time of day: the real sun and moon"]],
     text: "Time of day: the lamp is the horizon all round you, and the sun and moon sit where they really are – the sun climbs in the morning and sinks at dusk. Tap the base for a thermometer: blue cold, red warm." },
   { title: "Taps", scenes: [["lava", "Lava: a ball of light", "tap"], ["aquarium", "10 quick taps: the aquarium", "taps"]],
     text: "One tap on the lava sends up a ball of light. Ten quick taps on one sensor turn the aquarium on or off." },
   { title: "Everything else is in the menu", scenes: [["lava", ""]],
-    text: "Open the menu (top left) for the lamp's health, night dimming, a sunrise alarm, the New Year show and Wi-Fi." },
+    text: "Open the menu (top left) for the lamp's health, night dimming, a sunrise alarm, the New Year show, the microphone and Wi-Fi." },
 ];
 // gesture list on the Touch controls page, with the same drawings
-[["one", "Slide one finger round", "Next colour, or next display"], ["two", "Two fingers, turn", "Switch between lamp and displays"],
- ["hold", "Hold 2 seconds", "Also switches"], ["tap", "Tap", "Lava: light ball · displays: thermometer"], ["taps", "10 quick taps", "Aquarium on / off"]].forEach(([k, t, d]) => {
+[["one", "Slide one finger round", "Next colour, display or party effect"], ["two", "Two fingers, turn", "Next side: lamp, displays, party"],
+ ["hold", "Hold 2 seconds", "Also switches"], ["tap", "Tap", "Lava: light ball · displays: thermometer · party: ripple"], ["taps", "10 quick taps", "Aquarium on / off"]].forEach(([k, t, d]) => {
   const row = document.createElement("div"); row.appendChild(sensorRing(k, 64));
   row.insertAdjacentHTML("beforeend", `<div><b>${t}</b><small>${d}</small></div>`); $("#gest").appendChild(row);
 });
@@ -1089,13 +1132,15 @@ function niceTicks(lo, hi, n) {
 // ===========================================================================
 // Demo (no lamp)
 // ===========================================================================
-const D = { mode: "lava", theme: "Classic", bright: 15, ny: -1, s: null };
+const D = { mode: "lava", theme: "Classic", bright: 15, ny: -1, s: null, party: "bars" };
 function demoStatus() {
   const disp = ["weather", "sky"].includes(D.mode);
   D.s = D.s || { night: { on: false, from: "23:00", to: "07:00", brightness: 4 }, wake: { on: false, time: "07:00", minutes: 20, days: [0, 1, 2, 3, 4] },
     gestures: { two_finger: true, hold: true }, network: { bluetooth: true, hotspot: true }, new_year_in_displays: false };
-  return { ok: true, mode: D.mode === "aquarium" ? "aquarium" : "lava", group: disp ? "displays" : "lamp", view: disp ? D.mode : "weather", theme: D.theme,
-    showing: D.ny >= 0 ? "New Year · " + NY_STAGES[D.ny].name : D.mode === "lava" ? "Lava · " + D.theme : NAMES[D.mode],
+  const PN = { bars: "Bars", lava: "Dancing lava", rings: "Rings" };
+  return { ok: true, mode: D.mode === "aquarium" ? "aquarium" : "lava", group: disp ? "displays" : D.mode === "party" ? "party" : "lamp", view: disp ? D.mode : "weather", theme: D.theme,
+    party: D.party, party_names: PN, microphone: true, sound_level: D.mode === "party" ? 0.3 + 0.6 * Math.random() : 0,
+    showing: D.ny >= 0 ? "New Year · " + NY_STAGES[D.ny].name : D.mode === "lava" ? "Lava · " + D.theme : D.mode === "party" ? "Party · " + PN[D.party] : NAMES[D.mode],
     led_ma: (6.5 + Math.random()) / 5.04 * 1000, power: { pi_w: 2.8 + Math.random() * 0.3 }, health: { level: "ok", temp: 46 + Math.random() * 2, volts: 5.04 },
     network: { online: true, ssid: "Home Wi-Fi", ble: true }, link: { paired_devices: 1 },
     new_year: { active: D.ny >= 0, manual: true, index: D.ny, label: D.ny >= 0 ? NY_STAGES[D.ny].name : "" },
@@ -1112,6 +1157,7 @@ function demo(req) {
   if (req.cmd === "set") {
     if (req.mode) { D.mode = req.mode; D.ny = -1; }
     if (req.theme) { D.theme = req.theme; D.mode = "lava"; D.ny = -1; }
+    if (req.party) { D.party = req.party; D.mode = "party"; D.ny = -1; }
     if (req.brightness) D.bright = req.brightness;
   }
   if (req.cmd === "settings" && req.settings) { demoStatus(); Object.assign(D.s, req.settings); }

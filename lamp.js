@@ -280,6 +280,46 @@ class Lamp {
   // A frame from the real lamp (16 x 32 RGB bytes, row 0 = bottom).
   // Frames arrive every 0.1-1 s; blend from what is on screen to the newest one
   // over the measured gap, so the picture moves smoothly in step with the lamp.
+  // Party: a sketch of the sound effects, with pretend music (124 beats a minute).
+  // The real lamp listens to its microphone; with a live picture the app shows that instead.
+  party(dt, style) {
+    const th = THEMES[this.theme], t = this.t;
+    const bt = t * 124 / 60, ph = bt % 1;
+    const beat = Math.floor(bt) !== this.lastBeat; this.lastBeat = Math.floor(bt);
+    const level = 0.35 + 0.55 * Math.exp(-ph * 4) + 0.1 * Math.sin(t * 7.3);
+    if (!this.pb) { this.pb = { h: new Float32Array(LW), pk: new Float32Array(LW), kick: new Float32Array(LW), rings: [], n: 0 }; }
+    const P = this.pb;
+    if (style === "lava") {
+      this.lava(dt * (1 + 3 * level), th);
+      if (beat) for (const b of this.blobs) if (b.up) b.v = Math.min(4, b.v + 0.4);
+      for (let y = 0; y < 8; y++) for (let x = 0; x < LW; x++) this.add(x, y, th.core, level * 0.35 * Math.exp(-y / 6));
+      return;
+    }
+    for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) this.put(x, y, th.bg.map(v => v * (0.12 + 0.25 * Math.exp(-y / 3))));
+    if (style === "rings") {
+      if (beat) P.rings.push({ h: -1, v: 12 + 14 * level, tilt: 1 + 2 * this.rng(), p: this.rng() * 6.28, c: (P.n++) % 2 });
+      P.rings = P.rings.filter(r => (r.h += r.v * dt) < LH + 4);
+      for (const r of P.rings) for (let x = 0; x < LW; x++) {
+        const h = r.h + r.tilt * Math.sin(6.283 * x / LW + r.p);
+        for (let y = Math.floor(h - 1.3); y <= Math.ceil(h + 1.3); y++) this.put(x, y, r.c ? th.core : th.edge, clamp(1 - Math.abs(y - h) / 1.3) * (1 - 0.5 * r.h / LH));
+      }
+      return;
+    }
+    for (let x = 0; x < LW; x++) {                 // bars
+      if (beat) P.kick[x] += 0.1 + 0.35 * this.rng();
+      P.kick[x] *= Math.exp(-dt * 4);
+      const wob = 0.55 + 0.25 * Math.sin(1.7 * t + x * 2.1) + 0.2 * Math.sin(6.283 * x / LW * 2 + 1.1 * t);
+      const target = clamp(level * wob + P.kick[x] * level) * (LH - 2);
+      P.h[x] = target > P.h[x] ? P.h[x] + (target - P.h[x]) * Math.min(1, dt * 30) : Math.max(target, P.h[x] - dt * 28);
+      P.pk[x] = Math.max(P.h[x], P.pk[x] - dt * 6);
+      for (let y = 0; y < LH; y++) {
+        const f = clamp(P.h[x] - y + 1);
+        if (f > 0) this.put(x, y, mix(th.edge, th.core, y / (LH - 1)), f);
+      }
+      if (P.pk[x] > 1.5) this.put(x, P.pk[x] + 0.5, th.core.map(v => Math.min(1, v * 0.6 + 0.4)), 1);
+    }
+  }
+
   setFrame(bytes) {
     const now = performance.now();
     if (this.liveNext) {
@@ -359,6 +399,7 @@ class Lamp {
     else if (s === "live") this.liveFrame();
     else if (s.startsWith("weather:")) this.weather(dt, s.slice(8));
     else if (s.startsWith("ny:")) this.newYear(dt, s.slice(3));
+    else if (s.startsWith("party:")) this.party(dt, s.slice(6));
     this.draw();
     requestAnimationFrame(this.loop);
   }
