@@ -572,6 +572,7 @@ function showScreen(name) {
   $$(".drawer a").forEach(a => a.toggleAttribute("aria-current", (a.getAttribute("href") || "#").slice(1) === (name === "home" ? "" : name)));
   if (name === "pair") startPairing();
   if (name === "home") startHome();
+  if (name === "welcome") sizeConnect();
   if (name === "health") loadHistory();
   if (name === "mic") timers.push(setInterval(refresh, link?.kind === "ble" ? 1200 : 500));
   if (name === "guide") guideStart();
@@ -591,6 +592,21 @@ $$(".back").forEach(b => b.onclick = () => history.length > 1 && location.hash ?
 function conn(text, cls) { const c = $("#conn"); c.className = "conn " + (cls || ""); c.lastElementChild.textContent = text; }
 function toast(text, ms = 1800, top = false) { const t = $("#toast"); t.textContent = text; t.hidden = false; t.classList.toggle("top", top); clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, ms); }
 // Connect button shows its own progress, so nothing appears or disappears around it.
+// Give the button one fixed width that fits every text it can show (measured
+// with this device's font), so it never changes size while connecting.
+const CONNECT_LABELS = ["Connect to the lamp", "Reconnect", "Pick “Lavalamp” in the list…", "Connecting…", "Reconnecting…"];
+function sizeConnect() {
+  const b = $("#connect"); if (!b || b.offsetParent === null) return;
+  const keep = b.textContent; b.style.minWidth = "0"; b.style.width = "auto"; b.style.whiteSpace = "nowrap";
+  let w = 0;
+  for (const t of CONNECT_LABELS) { b.textContent = t; w = Math.max(w, b.getBoundingClientRect().width); }
+  b.textContent = keep;
+  const room = b.parentElement.getBoundingClientRect().width;
+  b.style.width = Math.ceil(Math.min(w + 2, room)) + "px";
+  b.style.whiteSpace = w + 2 > room ? "normal" : "nowrap";     // a very narrow screen: wrap instead of overflowing
+}
+addEventListener("resize", sizeConnect);
+document.fonts?.ready.then(sizeConnect);
 function connectBusy(text) {
   const b = $("#connect");
   if (text) { b.dataset.label ??= b.textContent; b.textContent = text; b.disabled = true; }
@@ -1182,7 +1198,7 @@ function demo(req) {
 // ===========================================================================
 // Start
 // ===========================================================================
-welcomeText();
+welcomeText(); sizeConnect();
 showScreen("welcome");
 if (FROM_LAMP) {
   // Served by the lamp itself: connect straight away over Wi-Fi.
