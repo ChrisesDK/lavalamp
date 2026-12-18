@@ -11,5 +11,9 @@ The companion app for a home-made, touch-controlled LED lava lamp
 * `guide.html` – a printable one-page quick-start card with a QR code.
 * `app.html` – the old address; forwards to the app.
 * `lamp.js` – the lamp drawing in the browser, and the live picture.
+* `manifest.webmanifest`, `icons/` – the app icon for installing it on a phone.
 
 Weather data: [Open-Meteo](https://open-meteo.com/).
+
+*This repository is published automatically from a private source
+repository – changes made directly here are overwritten by the next publish.*
