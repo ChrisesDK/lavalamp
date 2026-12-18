@@ -240,7 +240,7 @@
       <button data-mode="aquarium" aria-label="Aquarium" title="Aquarium"><i data-icon="fish" data-size="26"></i></button>
       <i class="sep" aria-hidden="true"></i>
       <button data-mode="weather" aria-label="Weather now" title="Weather now"><i data-icon="cloud-sun" data-size="26"></i></button>
-      <button data-mode="sky" aria-label="Time of day" title="Time of day"><i data-icon="sun-moon" data-size="26"></i></button>
+      <button data-mode="sky" aria-label="Time of day" title="Time of day"><i data-icon="clock" data-size="26"></i></button>
     </div>
     <div class="ctl-row" id="colour-row"><div class="swatches" id="swatches" role="group" aria-label="Lava colour"></div></div>
     <div class="ctl-row"><span class="dim-ico"><i data-icon="sun-dim" data-size="20"></i></span><input type="range" id="bright" min="1" max="15" value="15" aria-label="Brightness"><span class="dim-ico"><i data-icon="sun" data-size="22"></i></span></div>
@@ -289,15 +289,10 @@
     </div>
   </section>
 
-  <section class="page" id="p-newyear" hidden>
-    <div class="page-head"><button class="icon-btn back" aria-label="Back"><i data-icon="chevron-left"></i></button><h1>New Year show</h1></div>
-    <div class="card">
-      <p class="muted small" style="margin-top:0">Runs by itself from 31 December 16:00 to 06:00. Tap a stage to preview it.</p>
-      <p class="small" id="ny-now"></p>
-      <div id="stages"></div>
-      <div class="row" style="margin-top:.6rem"><button class="btn primary" id="ny-auto">Stop preview</button></div>
-      <label class="check" style="margin-top:1rem"><input type="checkbox" id="g-nyd"> Also run it while the displays are on</label>
-    </div>
+  <section class="page" id="p-events" hidden>
+    <div class="page-head"><button class="icon-btn back" aria-label="Back"><i data-icon="chevron-left"></i></button><h1>Time-based events</h1></div>
+    <p class="muted small" style="margin:0 0 .8rem">Shows the lamp runs by itself on special days. Open one to preview it on the lamp.</p>
+    <button class="option" id="ev-ny"><span style="flex:1"><b>New Year's Eve</b><small id="ev-ny-when">31 December 16:00 to 06:00</small></span><i data-icon="chevron-right" data-size="18"></i></button>
   </section>
 
   <section class="page" id="p-location" hidden>
@@ -366,7 +361,7 @@
     <a href="#" data-go="home"><b>Home</b><small id="m-home">The lamp and what it shows</small></a>
     <a href="#health" data-need><b>Health</b><small id="m-health">–</small></a>
     <a href="#night" data-need><b>Night &amp; wake-up</b><small id="m-night">–</small></a>
-    <a href="#newyear" data-need><b>New Year show</b><small id="m-ny">31 Dec, by itself</small></a>
+    <a href="#events" data-need><b>Time-based events</b><small id="m-ny">New Year's Eve</small></a>
     <a href="#location" data-need><b>Location</b><small id="m-loc">–</small></a>
     <a href="#network" data-need><b>Wi-Fi &amp; Bluetooth</b><small id="m-net">–</small></a>
     <a href="#touch"><b>Touch controls</b><small>Gestures on the base</small></a>
@@ -378,6 +373,16 @@
 </nav>
 
 <!-- "can't connect" sheet -->
+<div class="sheet" id="ny-sheet" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="ny-h">
+    <h2 id="ny-h">New Year's Eve</h2>
+    <p class="muted small" style="margin-top:0">Runs by itself from 31 December 16:00 to 06:00. Tap a stage to preview it.</p>
+    <p class="small" id="ny-now"></p>
+    <div id="stages"></div>
+    <label class="check" style="margin-top:1rem"><input type="checkbox" id="g-nyd"> Also run it while the displays are on</label>
+    <div class="row"><button class="btn primary" id="ny-auto">Stop preview</button><button class="btn" data-close>Close</button></div>
+  </div>
+</div>
 <div class="sheet" id="help-sheet" hidden>
   <div class="box" role="dialog" aria-modal="true" aria-labelledby="help-h">
     <h2 id="help-h">Can't connect?</h2>
@@ -404,7 +409,7 @@
 <script>
 "use strict";
 // Icons: Lucide (lucide.dev, ISC licence, (c) Lucide Icons and Contributors), plus a lava lamp drawn in the same style.
-const ICONS = {"chevron-left": "<path d=\"m15 18-6-6 6-6\" />", "chevron-right": "<path d=\"m9 18 6-6-6-6\" />", "cloud-sun": "<path d=\"M12 2v2\" /> <path d=\"m4.93 4.93 1.41 1.41\" /> <path d=\"M20 12h2\" /> <path d=\"m19.07 4.93-1.41 1.41\" /> <path d=\"M15.947 12.65a4 4 0 0 0-5.925-4.128\" /> <path d=\"M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6\" />", "eye-off": "<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49\" /> <path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\" /> <path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\" /> <path d=\"m2 2 20 20\" />", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />", "fish": "<path d=\"M6.5 12c.94-3.46 4.94-6 8.5-6s6.06 2.54 7 6c-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6\" /> <path d=\"M18 12v.5\" /> <path d=\"M16 17.93a9.77 9.77 0 0 1 0-11.86\" /> <path d=\"M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33\" /> <path d=\"M10.46 7.26C10.2 5.88 9.17 4.24 8 3h5.8a2 2 0 0 1 1.98 1.67l.23 1.4\" /> <path d=\"m16.01 17.93-.23 1.4A2 2 0 0 1 13.8 21H9.5a5.96 5.96 0 0 0 1.49-3.98\" />", "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\" /> <path d=\"M7 11V7a5 5 0 0 1 10 0v4\" />", "menu": "<path d=\"M4 5h16\" /> <path d=\"M4 12h16\" /> <path d=\"M4 19h16\" />", "pointer": "<path d=\"M22 14a8 8 0 0 1-8 8\" /> <path d=\"M18 11v-1a2 2 0 0 0-2-2 2 2 0 0 0-2 2\" /> <path d=\"M14 10V9a2 2 0 0 0-2-2 2 2 0 0 0-2 2v1\" /> <path d=\"M10 9.5V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v10\" /> <path d=\"M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\" />", "sun-dim": "<circle cx=\"12\" cy=\"12\" r=\"4\" /> <path d=\"M12 4h.01\" /> <path d=\"M20 12h.01\" /> <path d=\"M12 20h.01\" /> <path d=\"M4 12h.01\" /> <path d=\"M17.657 6.343h.01\" /> <path d=\"M17.657 17.657h.01\" /> <path d=\"M6.343 17.657h.01\" /> <path d=\"M6.343 6.343h.01\" />", "sun-moon": "<path d=\"M12 2v2\" /> <path d=\"M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715\" /> <path d=\"M16 12a4 4 0 0 0-4-4\" /> <path d=\"m19 5-1.256 1.256\" /> <path d=\"M20 12h2\" />", "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\" /> <path d=\"M12 2v2\" /> <path d=\"M12 20v2\" /> <path d=\"m4.93 4.93 1.41 1.41\" /> <path d=\"m17.66 17.66 1.41 1.41\" /> <path d=\"M2 12h2\" /> <path d=\"M20 12h2\" /> <path d=\"m6.34 17.66-1.41 1.41\" /> <path d=\"m19.07 4.93-1.41 1.41\" />", "wifi": "<path d=\"M12 20h.01\" /> <path d=\"M2 8.82a15 15 0 0 1 20 0\" /> <path d=\"M5 12.859a10 10 0 0 1 14 0\" /> <path d=\"M8.5 16.429a5 5 0 0 1 7 0\" />", "x": "<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />", "lava": "<path d=\"M9 2h6l1 3H8z\" /><path d=\"M8 5 6 16h12L16 5\" /><path d=\"M6 16l1.5 6h9L18 16\" /><circle cx=\"11\" cy=\"12\" r=\"1.6\" /><circle cx=\"13.6\" cy=\"8.4\" r=\"1\" />"};
+const ICONS = {"chevron-left": "<path d=\"m15 18-6-6 6-6\" />", "chevron-right": "<path d=\"m9 18 6-6-6-6\" />", "clock": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M12 6v6l4 2\" />", "cloud-sun": "<path d=\"M12 2v2\" /> <path d=\"m4.93 4.93 1.41 1.41\" /> <path d=\"M20 12h2\" /> <path d=\"m19.07 4.93-1.41 1.41\" /> <path d=\"M15.947 12.65a4 4 0 0 0-5.925-4.128\" /> <path d=\"M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6\" />", "eye-off": "<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49\" /> <path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\" /> <path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\" /> <path d=\"m2 2 20 20\" />", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />", "fish": "<path d=\"M6.5 12c.94-3.46 4.94-6 8.5-6s6.06 2.54 7 6c-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6\" /> <path d=\"M18 12v.5\" /> <path d=\"M16 17.93a9.77 9.77 0 0 1 0-11.86\" /> <path d=\"M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33\" /> <path d=\"M10.46 7.26C10.2 5.88 9.17 4.24 8 3h5.8a2 2 0 0 1 1.98 1.67l.23 1.4\" /> <path d=\"m16.01 17.93-.23 1.4A2 2 0 0 1 13.8 21H9.5a5.96 5.96 0 0 0 1.49-3.98\" />", "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\" /> <path d=\"M7 11V7a5 5 0 0 1 10 0v4\" />", "menu": "<path d=\"M4 5h16\" /> <path d=\"M4 12h16\" /> <path d=\"M4 19h16\" />", "pointer": "<path d=\"M22 14a8 8 0 0 1-8 8\" /> <path d=\"M18 11v-1a2 2 0 0 0-2-2 2 2 0 0 0-2 2\" /> <path d=\"M14 10V9a2 2 0 0 0-2-2 2 2 0 0 0-2 2v1\" /> <path d=\"M10 9.5V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v10\" /> <path d=\"M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\" />", "sun-dim": "<circle cx=\"12\" cy=\"12\" r=\"4\" /> <path d=\"M12 4h.01\" /> <path d=\"M20 12h.01\" /> <path d=\"M12 20h.01\" /> <path d=\"M4 12h.01\" /> <path d=\"M17.657 6.343h.01\" /> <path d=\"M17.657 17.657h.01\" /> <path d=\"M6.343 17.657h.01\" /> <path d=\"M6.343 6.343h.01\" />", "sun-moon": "<path d=\"M12 2v2\" /> <path d=\"M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715\" /> <path d=\"M16 12a4 4 0 0 0-4-4\" /> <path d=\"m19 5-1.256 1.256\" /> <path d=\"M20 12h2\" />", "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\" /> <path d=\"M12 2v2\" /> <path d=\"M12 20v2\" /> <path d=\"m4.93 4.93 1.41 1.41\" /> <path d=\"m17.66 17.66 1.41 1.41\" /> <path d=\"M2 12h2\" /> <path d=\"M20 12h2\" /> <path d=\"m6.34 17.66-1.41 1.41\" /> <path d=\"m19.07 4.93-1.41 1.41\" />", "wifi": "<path d=\"M12 20h.01\" /> <path d=\"M2 8.82a15 15 0 0 1 20 0\" /> <path d=\"M5 12.859a10 10 0 0 1 14 0\" /> <path d=\"M8.5 16.429a5 5 0 0 1 7 0\" />", "x": "<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />", "lava": "<path d=\"M9 2h6l1 3H8z\" /><path d=\"M8 5 6 16h12L16 5\" /><path d=\"M6 16l1.5 6h9L18 16\" /><circle cx=\"11\" cy=\"12\" r=\"1.6\" /><circle cx=\"13.6\" cy=\"8.4\" r=\"1\" />"};
 function icon(name, size = 24) {
   return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 }
@@ -519,7 +524,7 @@ async function call(req) {
 // so the back button and the menu never leave the app or drop the connection.
 // ===========================================================================
 const SCREENS = ["welcome", "pair", "wifi", "home"];
-const PAGES = ["health", "night", "newyear", "location", "network", "touch", "guide", "about"];
+const PAGES = ["health", "night", "events", "location", "network", "touch", "guide", "about"];
 const OPEN_PAGES = ["touch", "guide", "about"];          // readable without a lamp
 let current = "welcome";
 
@@ -538,6 +543,7 @@ function showScreen(name) {
   window.scrollTo(0, 0);
 }
 function route() {
+  if (location.hash === "#newyear") { history.replaceState(null, "", "#events"); }
   const h = location.hash.slice(1);
   if (PAGES.includes(h) && (ready || OPEN_PAGES.includes(h))) showScreen(h);
   else if (ready) showScreen("home");
@@ -857,7 +863,8 @@ async function refresh() {
   $$(".stage-row").forEach((c, k) => c.classList.toggle("active", !!ny.active && k === ny.index));
   set("#ny-now", ny.active ? (ny.manual ? "Previewing: " : "Running now: ") + ny.label : "");
   $("#ny-auto").hidden = !(ny.active && ny.manual);
-  set("#m-ny", ny.active ? (ny.manual ? "Preview: " : "Now: ") + ny.label : "31 Dec, by itself");
+  set("#m-ny", ny.active ? (ny.manual ? "Preview: " : "Now: ") + ny.label : "New Year's Eve");
+  set("#ev-ny-when", ny.active ? (ny.manual ? "Previewing: " : "Running now: ") + ny.label : "31 December 16:00 to 06:00");
   // location
   const loc = r.weather?.location?.name;
   set("#loc-now", loc || "not set"); set("#m-loc", loc || "Not set");
@@ -899,6 +906,7 @@ NY_STAGES.forEach((s, i) => {
   d.querySelector("button").onclick = async () => { await call({ cmd: "new_year", action: "stage", index: i }); toast("Previewing " + s.name); refresh(); };
   $("#stages").appendChild(d);
 });
+$("#ev-ny").onclick = () => { $("#ny-sheet").hidden = false; };
 $("#ny-auto").onclick = async () => { await call({ cmd: "new_year", action: "auto" }); refresh(); };
 
 // ---- location ------------------------------------------------------------------------
