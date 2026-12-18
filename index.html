@@ -95,6 +95,8 @@
   .live::before, .badge::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: .35rem; vertical-align: middle; }
   .modes button[aria-pressed="true"] { color: var(--text); border-color: var(--lava); background: #33201a; }
   .ctl-row { display: flex; align-items: center; gap: .6rem; width: 100%; margin-top: .65rem; min-height: 40px; justify-content: center; }
+  .toast.top { top: calc(var(--hdr) + .8rem); bottom: auto; }
+  #connect[data-label] { opacity: .85; cursor: progress; }
   .styles { display: flex; gap: .5rem; justify-content: center; }
   .styles button { width: 48px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); display: grid; place-items: center; cursor: pointer; padding: 0; }
   .styles button[aria-pressed="true"] { color: var(--text); border-color: var(--lava); background: #33201a; }
@@ -201,7 +203,6 @@
     <h1 id="w-title">Your lava lamp</h1>
     <p class="sub" id="w-sub">Connect to set it up and control it.</p>
     <button class="btn primary big" id="connect">Connect to the lamp</button>
-    <p class="msg" id="welcome-msg" role="status"></p>
     <div class="under">
       <button class="linkish small" id="help-btn">Can't connect?</button>
       <button class="linkish small" id="demo">Try the demo</button>
@@ -588,7 +589,13 @@ function goHome() { if (location.hash) history.replaceState(null, "", location.p
 $$(".back").forEach(b => b.onclick = () => history.length > 1 && location.hash ? history.back() : (ready ? goHome() : showScreen("welcome")));
 
 function conn(text, cls) { const c = $("#conn"); c.className = "conn " + (cls || ""); c.lastElementChild.textContent = text; }
-function toast(text) { const t = $("#toast"); t.textContent = text; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 1800); }
+function toast(text, ms = 1800, top = false) { const t = $("#toast"); t.textContent = text; t.hidden = false; t.classList.toggle("top", top); clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, ms); }
+// Connect button shows its own progress, so nothing appears or disappears around it.
+function connectBusy(text) {
+  const b = $("#connect");
+  if (text) { b.dataset.label ??= b.textContent; b.textContent = text; b.disabled = true; }
+  else { if (b.dataset.label) b.textContent = b.dataset.label; delete b.dataset.label; b.disabled = false; }
+}
 
 // ---- menu -------------------------------------------------------------------
 const drawer = $("#drawer");
@@ -610,19 +617,20 @@ function welcomeText() {
   const back = !!store.get("token-ble");
   $("#w-title").textContent = back ? "Welcome back" : "Your lava lamp";
   $("#w-sub").textContent = !hasBle ? "This browser can't use Bluetooth – see “Can't connect?”." : back ? "Your lamp is waiting." : "Connect to set it up and control it.";
-  $("#connect").textContent = back ? "Reconnect" : "Connect to the lamp";
+  const label = back ? "Reconnect" : "Connect to the lamp";
+  if ($("#connect").dataset.label) $("#connect").dataset.label = label; else $("#connect").textContent = label;
   $("#connect").hidden = !hasBle;
 }
 $("#help-btn").onclick = () => $("#help-sheet").hidden = false;
 $("#connect").onclick = async () => {
-  const m = $("#welcome-msg"); m.className = "msg"; m.textContent = "Pick “Lavalamp” in the list…";
+  connectBusy("Pick “Lavalamp” in the list…");
   try {
     const l = new BleLink(); await l.pick();
-    m.textContent = "Connecting…"; await l.open(); await afterConnect(l);
-    m.textContent = "";
+    connectBusy("Connecting…"); await l.open(); await afterConnect(l);
+    connectBusy(null);
   } catch (e) {
-    m.className = "msg err";
-    m.textContent = e.name === "NotFoundError" ? "No lamp picked." : "Couldn't connect – try again.";
+    connectBusy(null);
+    toast(e.name === "NotFoundError" ? "No lamp picked." : "Couldn't connect – try again.", 3500, true);
     if (e.name === "NotFoundError") $("#help-btn").textContent = "Lamp not in the list?";
   }
 };
@@ -653,7 +661,7 @@ function lost() {
   conn("Disconnected", "wait");
   if (current === "wifi" && wifiSent) return;          // expected while the lamp changes network
   if (ready) { $("#lost-note").hidden = false; if (current !== "home") goHome(); return; }
-  showScreen("welcome"); $("#welcome-msg").className = "msg err"; $("#welcome-msg").textContent = "The connection was lost. Try again.";
+  showScreen("welcome"); connectBusy(null); toast("The connection was lost. Try again.", 4000, true);
 }
 $("#reconnect").onclick = async () => {
   const b = $("#reconnect"); b.disabled = true; b.textContent = "Connecting…";
@@ -1186,10 +1194,10 @@ if (FROM_LAMP) {
   (async () => {
     const d = (await navigator.bluetooth.getDevices().catch(() => [])).find(x => x.name === "Lavalamp");
     if (!d) return;
-    $("#welcome-msg").textContent = "Reconnecting…";
+    connectBusy("Reconnecting…");
     const l = new BleLink(d);
-    try { await Promise.race([l.open(), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 8000))]); await afterConnect(l); }
-    catch (e) { l.closing = true; $("#welcome-msg").textContent = ""; }
+    try { await Promise.race([l.open(), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 8000))]); await afterConnect(l); connectBusy(null); }
+    catch (e) { l.closing = true; connectBusy(null); }
   })();
 }
 </script>

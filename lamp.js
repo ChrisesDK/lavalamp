@@ -79,15 +79,23 @@ class Lamp {
 
   reset() {
     this.blobs = [];
-    for (let i = 0; i < 4; i++) this.blobs.push(this.newBlob(i % 2 === 0, 4 + i * 6));
+    for (let i = 0; i < 4; i++) this.blobs.push(this.newBlob(i % 2 === 0, 4 + i * 6, 9));
     this.parts = [];
     this.flash = 0; this.nextBolt = 3; this.bolt = null;
     this.nextLaunch = 0; this.lastX = 0;
     this.fish = [0, 1, 2, 3].map(i => ({ x: i * 4, y: 9 + i * 4.5, v: 1.2 + i * 0.35, col: [[1, .25, .1], [1, .85, .1], [.15, .35, 1], [1, .5, .1]][i], len: [3, 2, 2, 3][i] }));
   }
 
-  newBlob(up, y) {
-    return { x: this.rng() * LW, y: y ?? (up ? 2 : LH - 3), up, r: 1.8 + this.rng() * 0.9, v: 1.2 + this.rng() * 1.2, ph: this.rng() * 6 };
+  // A blob is born inside the pool (rising) or the top blob (sinking) and
+  // grows out of it; at the far end it shrinks back into the wax before it is
+  // replaced. Nothing ever appears or jumps, so the animation loops seamlessly.
+  newBlob(up, y, age = 0) {
+    return { x: this.rng() * LW, y: y ?? (up ? 1.5 : LH - 1.5), up, r: 1.8 + this.rng() * 0.9, v: 1.2 + this.rng() * 1.2, ph: this.rng() * 6, age };
+  }
+  blobSize(b) {
+    const grow = clamp(b.age / 2.5), left = b.up ? LH - 0.5 - b.y : b.y - 0.5;
+    const k = grow * grow * (3 - 2 * grow) * clamp(left / 5);
+    return b.r * k;
   }
 
   setScene(scene) { if (scene !== this.scene) { this.scene = scene; this.livePrev = this.liveNext = null; this.reset(); } }
@@ -117,11 +125,13 @@ class Lamp {
   lava(dt, theme, sparkle = 0) {
     const th = theme || THEMES[this.theme];
     for (const b of this.blobs) {
-      b.y += (b.up ? 1 : -1) * b.v * dt * (0.6 + 0.4 * Math.sin(this.t * 0.4 + b.ph));
+      b.age += dt;
+      b.y += (b.up ? 1 : -1) * b.v * dt * (0.6 + 0.4 * Math.sin(this.t * 0.4 + b.ph)) * clamp(b.age / 1.5, 0.25, 1);
       b.x = (b.x + Math.sin(this.t * 0.3 + b.ph) * 0.15 * dt + LW) % LW;
-      if (b.up && b.y > LH - 2) Object.assign(b, this.newBlob(false, LH - 2));
-      else if (!b.up && b.y < 2) Object.assign(b, this.newBlob(true, 2));
+      if (b.up && b.y > LH - 0.5) Object.assign(b, this.newBlob(false));        // melted into the top: a drop starts there
+      else if (!b.up && b.y < 0.5) Object.assign(b, this.newBlob(true));        // melted into the pool: a new blob starts
     }
+    for (const b of this.blobs) b.size = this.blobSize(b);
     for (let y = 0; y < LH; y++) {
       for (let x = 0; x < LW; x++) {
         const pool = 2.2 + 0.5 * Math.sin(x / LW * 6.28 + this.t * 0.15) + 0.3 * Math.sin(x / LW * 12.57 - this.t * 0.11);
@@ -130,8 +140,8 @@ class Lamp {
         const cdx = wrapDx(x, (this.t * 0.2) % LW), cdy = y - (LH - 1.2);
         f += 4.5 / (0.45 * cdx * cdx + 1.1 * cdy * cdy + 0.3);
         for (const b of this.blobs) {
-          const dx = wrapDx(x, b.x), dy = (y - b.y) / 1.35;
-          f += b.r * b.r / (dx * dx + 0.8 * dy * dy + 0.3);
+          const dx = wrapDx(x, b.x), dy = (y - b.y) / 1.35, r = b.size;
+          f += r * r / (dx * dx + 0.8 * dy * dy + 0.3);
         }
         const glow = 0.25 + 0.35 * (1 - y / LH);
         const inside = smooth(0.8, 1.3, f);
