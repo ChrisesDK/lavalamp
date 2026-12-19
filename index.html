@@ -133,13 +133,18 @@
   .page .card + .card { margin-top: .8rem; }
   .page h2 { font-size: 1rem; margin: 0 0 .5rem; padding: 0; }
   label { display: block; color: var(--muted); font-size: .9rem; margin: .7rem 0 .25rem; }
-  .sound-pick { display: flex; gap: 1rem; align-items: stretch; margin-top: .8rem; }
-  .mini-lamp { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: .5rem; }
-  .mini-lamp .lamp-frame { --lw: 69.3px; }
-  .sound-side { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: .8rem; }
-  .sound-side:has(#w-start-box[hidden]) { justify-content: center; }
+  /* Alarm card: two even columns, so nothing wraps oddly on small phones */
+  .alarm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem 1rem; align-items: end; }
+  .alarm-grid input, .alarm-grid select, .sound-side select { width: 100%; box-sizing: border-box; min-width: 0; height: 46px; }
+  .sound-head { display: block; margin-top: .9rem; }
+  /* The small lamp sets the height; the sound dropdown starts level with its
+     top and "Sound starts" ends level with its bottom. */
+  .sound-pick { display: flex; gap: 1rem; align-items: stretch; }
+  .mini-lamp { flex: none; display: flex; }
+  .mini-lamp .lamp-frame { --lw: 58px; }
+  .sound-side { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: .6rem; }
   .sound-side label { margin-top: 0; }
-  .sound-side select { width: 100%; }
+  .sound-side select { width: 100%; box-sizing: border-box; min-width: 0; }
   label.check { display: flex; gap: .6rem; align-items: center; color: var(--text); font-size: 1rem; cursor: pointer; margin: .5rem 0; }
   label.check input { width: 1.15rem; height: 1.15rem; accent-color: var(--lava); flex: none; }
   .row { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }
@@ -305,19 +310,19 @@
     </div>
     <div class="card">
       <label class="check"><input type="checkbox" id="w-on"> Wake-up alarm</label>
-      <div class="row">
+      <div class="alarm-grid">
         <div><label for="w-time">Alarm time</label><input type="time" id="w-time" value="07:00"></div>
         <div><label for="w-light">Light</label><select id="w-light">
-          <option value="sunrise">Sunrise – fades in</option><option value="full">Full brightness at once</option><option value="off">No light</option></select></div>
-        <div id="w-min-box"><label for="w-min">Sunrise takes (min)</label><input type="number" id="w-min" min="5" max="60" value="20" style="width:5.5rem"></div>
+          <option value="sunrise">Sunrise</option><option value="full">Full at once</option><option value="off">No light</option></select></div>
+        <div id="w-min-box"><label for="w-min">Fade-in (min)</label><input type="number" id="w-min" min="5" max="60" value="20"></div>
       </div>
+      <label for="w-sound" class="sound-head">Sound</label>
       <div class="sound-pick">
-        <div class="mini-lamp"><canvas id="w-lamp" aria-label="Picture of the alarm sound"></canvas>
-</div>
+        <div class="mini-lamp"><canvas id="w-lamp" aria-label="Picture of the alarm sound"></canvas></div>
         <div class="sound-side">
-          <div><label for="w-sound">Sound</label><select id="w-sound"><option value="off">No sound</option></select></div>
+          <select id="w-sound"><option value="off">No sound</option></select>
           <div id="w-start-box"><label for="w-start">Sound starts</label><select id="w-start">
-            <option value="gentle">Gently, over 2 min</option><option value="abrupt">At once</option></select></div>
+            <option value="gentle">Gently (2 min)</option><option value="abrupt">At once</option></select></div>
         </div>
       </div>
       <label style="margin-top:.6rem">Days</label><div class="days" id="w-days"></div>
@@ -1061,7 +1066,7 @@ $("#w-light").addEventListener("change", wakeShow);
 // on the lamp (which shows that sound's picture) and plays the same picture here.
 const miniLamp = new Lamp($("#w-lamp"), { scene: "alarm:" });
 lampFrame($("#w-lamp"));
-$("#w-lamp").width = 139; $("#w-lamp").height = 278;
+$("#w-lamp").width = 116; $("#w-lamp").height = 232;
 const LOOKS = { beeps: "Rings rising from the base", rising: "Light climbing step by step", chirps: "Sparks fluttering upwards",
                 heartbeat: "Two glows beating", ticks: "A light stepping round" };
 let soundsFor = "";
