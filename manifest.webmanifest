@@ -2,6 +2,7 @@
   "name": "Lava lamp",
   "short_name": "Lava lamp",
   "description": "Set up and control the lava lamp.",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
