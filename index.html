@@ -134,16 +134,16 @@
   .page h2 { font-size: 1rem; margin: 0 0 .5rem; padding: 0; }
   label { display: block; color: var(--muted); font-size: .9rem; margin: .7rem 0 .25rem; }
   .sound-pick { display: flex; gap: 1rem; align-items: stretch; margin-top: .8rem; }
-  .mini-lamp { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; }
+  .mini-lamp { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: .5rem; }
   .play-btn { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel-2); color: var(--text);
     display: grid; place-items: center; padding: 0; cursor: pointer; transition: background .2s, border-color .2s; }
   .play-btn:hover { border-color: var(--lava); }
   .play-btn .ico { width: 13px; height: 13px; fill: currentColor; }
   .play-btn[hidden] { display: grid; visibility: hidden; }
-  .mini-lamp .lamp-frame { --lw: 64px; }
-  .sound-side { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: .4rem; }
+  .mini-lamp .lamp-frame { --lw: 56px; }
+  .sound-side { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: .8rem; }
+  .sound-side label { margin-top: 0; }
   .sound-side select { width: 100%; }
-  .sound-side p { margin: 0; }
   label.check { display: flex; gap: .6rem; align-items: center; color: var(--text); font-size: 1rem; cursor: pointer; margin: .5rem 0; }
   label.check input { width: 1.15rem; height: 1.15rem; accent-color: var(--lava); flex: none; }
   .row { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }
@@ -320,7 +320,6 @@
           <button type="button" class="play-btn" id="w-play" aria-label="Play the sound on the lamp"><i data-icon="play"></i></button></div>
         <div class="sound-side">
           <div><label for="w-sound">Sound</label><select id="w-sound"><option value="off">No sound</option></select></div>
-          <p class="muted small" id="w-look">Only the light</p>
           <div id="w-start-box"><label for="w-start">Sound starts</label><select id="w-start">
             <option value="gentle">Gently, over 2 min</option><option value="abrupt">At once</option></select></div>
         </div>
@@ -1066,7 +1065,7 @@ $("#w-light").addEventListener("change", wakeShow);
 // on the lamp (which shows that sound's picture) and plays the same picture here.
 const miniLamp = new Lamp($("#w-lamp"), { scene: "alarm:" });
 lampFrame($("#w-lamp"));
-$("#w-lamp").width = 128; $("#w-lamp").height = 256;
+$("#w-lamp").width = 112; $("#w-lamp").height = 224;
 const LOOKS = { beeps: "Rings rising from the base", rising: "Light climbing step by step", chirps: "Sparks fluttering upwards",
                 heartbeat: "Two glows beating", ticks: "A light stepping round" };
 let soundsFor = "", previewTimer = 0;
@@ -1084,8 +1083,6 @@ function soundTiles(sounds, looks) {                  // fills the dropdown
 function pickSound(k) {
   const sel = $("#w-sound");
   sel.value = k;
-  const o = sel.selectedOptions[0];
-  $("#w-look").textContent = k === "off" ? "Only the light" : (o?.dataset.look || "");
   $("#w-play").hidden = k === "off";
   wakeShow();
 }
