@@ -67,6 +67,11 @@ const ALARM_SOUNDS = (() => {
     ticks: { notes: [[25, 0]], gap: 950 },
   };
 })();
+const ALARM_COLOURS = {
+  beepLow: [1, 0.52, 0.2], beepHigh: [1, 0.8, 0.45], riseLow: [1, 0.32, 0.34], riseHigh: [1, 0.72, 0.45],
+  chirpGold: [1, 0.85, 0.45], chirpPale: [0.85, 1, 0.65], heartDeep: [0.85, 0.1, 0.18], heartRose: [1, 0.38, 0.42],
+  tickLight: [1, 0.82, 0.58], tickMark: [1, 0.55, 0.25],
+};
 const ALARM_LOOKS = {
   beeps: { colour: [1, 0.62, 0.28], life: 1.3 }, rising: { colour: [1, 0.45, 0.35], life: 1.6 },
   chirps: { colour: [1, 0.85, 0.45], life: 0.8 }, heartbeat: { colour: [1, 0.22, 0.28], life: 1.2 },
@@ -354,47 +359,96 @@ class Lamp {
   alarm(dt, name) {
     const t = this.t, A = this.al || (this.al = { name: null, beeps: [], next: 0, n: 0 });
     if (A.name !== name) { A.name = name; A.beeps = []; A.next = t + 0.6; }
-    const snd = ALARM_SOUNDS[name] || ALARM_SOUNDS.beeps, look = ALARM_LOOKS[name] || ALARM_LOOKS.beeps;
-    if (ALARM_SOUNDS[name] && t >= A.next) {   // next phrase (no sound name: just the ember)
+    const snd = ALARM_SOUNDS[name], look = ALARM_LOOKS[name] || ALARM_LOOKS.beeps;
+    if (snd && t >= A.next) {                 // next phrase (no sound name: just the ember)
       let at = t, k = 0;
       for (const [on, off] of snd.notes) { if (on) A.beeps.push({ t: at, k: k++, n: ++A.n, x: this.rng() * LW, y: this.rng() }); at += (on + off) / 1000; }
       A.next = at + snd.gap / 1000;
     }
     A.beeps = A.beeps.filter(b => t - b.t < look.life + 1);
-    const live = A.beeps.filter(b => b.t <= t), col = look.colour;
-    const g = 0.10 + 0.05 * Math.sin(t * 2 * Math.PI / 4);
-    const alpha = new Float32Array(LW * LH);
-    const blob = (cx, cy, r, soft, a) => {
-      for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) {
-        const dx = ((x - cx + LW * 1.5) % LW) - LW / 2, d = Math.hypot(dx, y - cy);
-        const v = clamp((r - d) / soft + 0.5) * a, i = x + y * LW; if (v > alpha[i]) alpha[i] = v;
-      }
+    const live = A.beeps.filter(b => b.t <= t), buf = this.buf, TAU = 2 * Math.PI;
+    const wrap = d => ((d + LW * 1.5) % LW) - LW / 2;
+    const mixc = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+    const over = (i, c, a) => { if (a <= 0) return; a = Math.min(1, a); const o = i * 3; for (let k = 0; k < 3; k++) buf[o + k] = buf[o + k] * (1 - a) + c[k] * a; };
+    const blob = (cx, cy, r, soft, a, c) => {
+      if (a <= 0) return;
+      const y0 = Math.max(0, Math.floor(cy - r - soft)), y1 = Math.min(LH - 1, Math.ceil(cy + r + soft));
+      for (let y = y0; y <= y1; y++) for (let x = 0; x < LW; x++) over(x + y * LW, c, clamp((r - Math.hypot(wrap(x - cx), y - cy)) / soft + 0.5) * a);
     };
-    const band = (h, w, a) => {
-      for (let y = 0; y < LH; y++) { const v = Math.exp(-(((y - h) / w) ** 2)) * a; for (let x = 0; x < LW; x++) { const i = x + y * LW; if (v > alpha[i]) alpha[i] = v; } }
-    };
-    if (live.length && name === "heartbeat") {
+    // background: a faint ember at the base, breathing (4 s) and drifting round
+    const breath = 0.09 + 0.04 * Math.sin(t * TAU / 4);
+    for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) {
+      const e = Math.pow(clamp(1 - y / 6), 2) * breath * (0.8 + 0.2 * Math.sin(TAU * x / LW + t * 0.4)), o = (x + y * LW) * 3;
+      buf[o] = e; buf[o + 1] = e * 0.5; buf[o + 2] = e * 0.2;
+    }
+    if (!live.length) return;
+    const C = ALARM_COLOURS;
+
+    if (name === "heartbeat") {
       const last = live[live.length - 1];
       let swell = 0; for (const b of live.slice(-3)) swell += Math.min(1, (t - b.t) / 0.07) * Math.exp(-(t - b.t) / 0.22);
       const rest = clamp(1 - (t - last.t - 0.9) / 0.6) * clamp((t - live[0].t) / 0.3);
-      for (const x of [4, 12]) blob(x, 14, 2.2 + 2.4 * swell, 1.6, 0.5 * rest);
-    } else if (live.length && name === "ticks") {
+      const col = mixc(C.heartDeep, C.heartRose, Math.min(1, swell));
+      for (const b of live.slice(-2)) {
+        const age = t - b.t;
+        if (b.k === 1 && age < 0.9) for (const cx of [4, 12]) for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) {
+          const d = Math.hypot(wrap(x - cx), y - 14);
+          over(x + y * LW, C.heartRose, Math.exp(-(((d - (2.5 + age * 9)) / 0.9) ** 2)) * 0.28 * (1 - age / 0.9));
+        }
+      }
+      for (const cx of [4, 12]) blob(cx, 14, 2.2 + 2.4 * swell, 1.6, 0.55 * rest, col);
+      return;
+    }
+    if (name === "ticks") {
       const last = live[live.length - 1];
       let gl = Math.min(1, (t - last.t) / 0.22); gl = gl * gl * (3 - 2 * gl);
       const pos = 2 * (last.n - 1 + gl), fade = clamp(1 - (t - last.t - 1.4) / 0.8);
-      [[0, 0.6], [1, 0.25], [2, 0.1]].forEach(([back, a]) => blob(pos - back, 12, 1.6, 1.2, a * fade));
-    } else for (const b of live) {
-      const age = t - b.t, env = Math.min(1, age / 0.08) * Math.max(0, 1 - age / look.life);
-      if (name === "rising") band(2 + 4.5 * b.k + 1.2 * age, 1.3, env * 0.6);
-      else if (name === "chirps") blob(b.x + 0.9 * Math.sin(age * 14), 4 + 10 * b.y + 9 * age, 1.0, 0.9, env * 0.6);
-      else { const h = age * 26 - 1; band(h, 1.1, env * 0.6 * Math.pow(Math.max(0, 1 - h / (LH + 2)), 0.6)); }
+      for (let m = 0; m < 8; m++) {
+        const near = clamp(1 - Math.abs(wrap(pos - 2 * m)) / 2);
+        blob(2 * m, 12, 0.7, 0.8, (0.14 + 0.2 * near) * fade, C.tickMark);
+      }
+      const tail = 2.6 * Math.sin(Math.PI * gl), steps = Math.floor(tail / 0.4) + 1;
+      for (let i = steps; i >= 0; i--) { const d = tail * i / Math.max(1, steps); blob(pos - d, 12, 1.5 - 0.25 * d, 1.1, 0.6 * Math.exp(-d / 1.1) * fade, C.tickLight); }
+      return;
     }
-    for (let y = 0; y < LH; y++) {
-      const e = Math.pow(clamp(1 - y / 6), 2) * g;
+    if (name === "rising") {
+      let top = 0, newest = 0; for (const b of live) { top = Math.max(top, 2 + 4.5 * b.k); newest = Math.max(newest, b.t); }
+      const colFade = clamp(1 - (t - newest) / 1.6);
+      for (let y = 0; y < LH; y++) { const a = 0.12 * clamp((top + 1 - y) / 3) * colFade; for (let x = 0; x < LW; x++) over(x + y * LW, C.riseLow, a); }
+      for (const b of live) {
+        const age = t - b.t, env = Math.min(1, age / 0.1) * Math.max(0, 1 - age / 1.6);
+        let ease = Math.min(1, age / 0.3); ease = 1 - (1 - ease) ** 3;
+        const h = 2 + 4.5 * b.k - 1.5 * (1 - ease) + 0.8 * age;
+        for (let y = Math.max(0, Math.floor(h - 4)); y <= Math.min(LH - 1, Math.ceil(h + 4)); y++) {
+          const band = Math.exp(-(((y - h) / 1.25) ** 2)), col = mixc(C.riseLow, C.riseHigh, clamp(y / 28));
+          for (let x = 0; x < LW; x++) over(x + y * LW, col, band * (0.78 + 0.22 * Math.sin(2 * TAU * x / LW + 3 * t + b.k)) * 0.6 * env);
+        }
+      }
+      return;
+    }
+    if (name === "chirps") {
+      for (const b of live) {
+        const age = t - b.t, env = Math.min(1, age / 0.06) * Math.max(0, 1 - age / 0.8);
+        const side = b.n % 2 ? 1 : -1, col = b.n % 3 === 0 ? C.chirpPale : C.chirpGold;
+        for (const [back, k] of [[0.1, 0.2], [0.05, 0.4], [0, 0.8]]) {
+          const a = Math.max(0, age - back);
+          const x = b.x + side * 4.5 * a + 0.6 * Math.sin(a * 14), y = 4 + 10 * b.y + 8 * a + 0.5 * Math.sin(a * 9);
+          blob(x, y, (1 + 0.25 * Math.sin(age * 30 + b.n)) * (back === 0 ? 1 : 0.8), 0.9, k * env, col);
+        }
+      }
+      return;
+    }
+    // beeps: rings that tilt and sway as they rise, a faint glow below, amber to gold
+    for (const b of live) {
+      const age = t - b.t, env = Math.min(1, age / 0.08) * Math.max(0, 1 - age / look.life);
+      const h = age * 24 - 1, col = mixc(C.beepLow, C.beepHigh, clamp(h / 28));
+      const hf = Math.pow(Math.max(0, 1 - h / (LH + 2)), 0.6);
       for (let x = 0; x < LW; x++) {
-        const i = x + y * LW, a = alpha[i], o = i * 3;
-        const base = [e, e * 0.5, e * 0.2];
-        for (let k = 0; k < 3; k++) this.buf[o + k] = base[k] * (1 - a) + col[k] * a;
+        const hx = h + 1.1 * Math.sin(TAU * x / LW + 1.3 * b.n + 0.8 * age);
+        for (let y = Math.max(0, Math.floor(hx - 8)); y <= Math.min(LH - 1, Math.ceil(hx + 3)); y++) {
+          const d = y - hx, band = Math.exp(-(d * d)), glow = d < 0 && d > -7 ? Math.exp(d / 2.2) : 0;
+          over(x + y * LW, col, Math.max(band * 0.6, glow * 0.2) * env * hf);
+        }
       }
     }
   }
