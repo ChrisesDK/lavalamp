@@ -74,7 +74,7 @@
   .net .sig { color: var(--muted); font-size: .85rem; white-space: nowrap; }
   .net form { padding: 0 .9rem .9rem; display: grid; gap: .5rem; }
   .pw-row { display: flex; gap: .4rem; } .pw-row input { flex: 1; min-width: 0; }
-  input[type="text"], input[type="password"], input[type="search"], input[type="time"], input[type="number"] { font: inherit; padding: .6rem .75rem; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); }
+  input[type="text"], input[type="password"], input[type="search"], input[type="time"], input[type="number"], select { font: inherit; padding: .6rem .75rem; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); }
   .done-card { width: 100%; padding: .9rem 1rem; border-radius: 14px; background: #15281e; border: 1px solid #2c5a40; color: #c9f5da; margin-bottom: .8rem; }
   video#qr-video { width: 100%; max-height: 40vh; border-radius: 12px; background: #000; object-fit: cover; }
 
@@ -297,13 +297,21 @@
       </div>
     </div>
     <div class="card">
-      <label class="check"><input type="checkbox" id="w-on"> Wake me with a sunrise</label>
+      <label class="check"><input type="checkbox" id="w-on"> Wake-up alarm</label>
       <div class="row">
-        <div><label for="w-time">Fully light at</label><input type="time" id="w-time" value="07:00"></div>
-        <div><label for="w-min">Takes (minutes)</label><input type="number" id="w-min" min="5" max="60" value="20" style="width:5.5rem"></div>
+        <div><label for="w-time">Alarm time</label><input type="time" id="w-time" value="07:00"></div>
+        <div><label for="w-light">Light</label><select id="w-light">
+          <option value="sunrise">Sunrise – fades in</option><option value="full">Full brightness at once</option><option value="off">No light</option></select></div>
+        <div id="w-min-box"><label for="w-min">Sunrise takes (min)</label><input type="number" id="w-min" min="5" max="60" value="20" style="width:5.5rem"></div>
       </div>
-      <label>Days</label><div class="days" id="w-days"></div>
-      <p class="muted small" style="margin-bottom:0">Touch the lamp to stop the sunrise for the day.</p>
+      <div class="row" style="margin-top:.6rem">
+        <div><label for="w-sound">Sound</label><span class="row" style="gap:.4rem;flex-wrap:nowrap"><select id="w-sound"><option value="off">No sound</option></select>
+          <button type="button" class="btn" id="w-play" aria-label="Play this sound on the lamp">Play</button></span></div>
+        <div id="w-start-box"><label for="w-start">Sound starts</label><select id="w-start">
+          <option value="gentle">Gently – builds up over 2 min</option><option value="abrupt">At once – at the alarm time</option></select></div>
+      </div>
+      <label style="margin-top:.6rem">Days</label><div class="days" id="w-days"></div>
+      <p class="muted small" style="margin-bottom:0" id="w-note">Touch the lamp to stop the alarm for the day. The sound stops by itself after 10 minutes.</p>
     </div>
   </section>
 
@@ -1010,10 +1018,15 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 $("#w-days").innerHTML = DAYS.map((d, i) => `<label><input type="checkbox" data-day="${i}"> ${d}</label>`).join("");
 let editingUntil = 0;
 function fillSettings(s) {
-  set("#m-night", [s.night.on ? `Dim ${s.night.from}–${s.night.to}` : "", s.wake.on ? `sunrise ${s.wake.time}` : ""].filter(Boolean).join(" · ") || "Off");
+  set("#m-night", [s.night.on ? `Dim ${s.night.from}–${s.night.to}` : "", s.wake.on ? `alarm ${s.wake.time}` : ""].filter(Boolean).join(" · ") || "Off");
   if (Date.now() < editingUntil) return;
   $("#n-on").checked = s.night.on; $("#n-from").value = s.night.from; $("#n-to").value = s.night.to; $("#n-b").value = s.night.brightness;
   $("#w-on").checked = s.wake.on; $("#w-time").value = s.wake.time; $("#w-min").value = s.wake.minutes;
+  const ws = $("#w-sound");
+  if (status?.alarm_sounds && ws.options.length < 2)
+    for (const [k, label] of Object.entries(status.alarm_sounds)) ws.add(new Option(label, k));
+  $("#w-light").value = s.wake.light || "sunrise"; ws.value = s.wake.sound || "off"; $("#w-start").value = s.wake.start || "gentle";
+  wakeShow();
   $$("[data-day]").forEach(c => c.checked = s.wake.days.includes(+c.dataset.day));
   $("#g-two").checked = s.gestures.two_finger; $("#g-hold").checked = s.gestures.hold;
   $("#g-ble").checked = s.network?.bluetooth ?? true; $("#g-hot").checked = s.network?.hotspot ?? true; $("#g-nyd").checked = s.new_year_in_displays;
@@ -1029,9 +1042,21 @@ function autosave(selector, build) {
     });
   });
 }
-autosave("#p-night input", () => ({
+// Alarm: show only the options that matter for the choices made.
+function wakeShow() {
+  $("#w-min-box").hidden = $("#w-light").value !== "sunrise";
+  const snd = $("#w-sound").value !== "off";
+  $("#w-start-box").hidden = !snd; $("#w-play").hidden = !snd;
+}
+["#w-light", "#w-sound"].forEach(id => $(id).addEventListener("change", wakeShow));
+$("#w-play").onclick = async () => {
+  const r = await call({ cmd: "alarm_preview", sound: $("#w-sound").value });
+  toast(r.ok ? (r.buzzer === false ? "The lamp has no sound right now" : "Playing on the lamp") : "Couldn't play: " + (r.error || ""));
+};
+autosave("#p-night input, #p-night select", () => ({
   night: { on: $("#n-on").checked, from: $("#n-from").value, to: $("#n-to").value, brightness: +$("#n-b").value },
-  wake: { on: $("#w-on").checked, time: $("#w-time").value, minutes: +$("#w-min").value, days: $$("[data-day]").filter(c => c.checked).map(c => +c.dataset.day) } }));
+  wake: { on: $("#w-on").checked, time: $("#w-time").value, minutes: +$("#w-min").value, days: $$("[data-day]").filter(c => c.checked).map(c => +c.dataset.day),
+          light: $("#w-light").value, sound: $("#w-sound").value, start: $("#w-start").value } }));
 autosave("#g-two, #g-hold", () => ({ gestures: { two_finger: $("#g-two").checked, hold: $("#g-hold").checked } }));
 autosave("#g-ble, #g-hot", () => ({ network: { bluetooth: $("#g-ble").checked, hotspot: $("#g-hot").checked } }));
 autosave("#g-nyd", () => ({ new_year_in_displays: $("#g-nyd").checked }));
@@ -1061,7 +1086,7 @@ const GUIDE = [
   { title: "Taps", scenes: [["lava", "Lava: a ball of light", "tap"], ["aquarium", "10 quick taps: the aquarium", "taps"]],
     text: "One tap on the lava sends up a ball of light. Ten quick taps on one sensor turn the aquarium on or off." },
   { title: "Everything else is in the menu", scenes: [["lava", ""]],
-    text: "Open the menu (top left) for the lamp's health, night dimming, a sunrise alarm, the New Year show, the microphone and Wi-Fi." },
+    text: "Open the menu (top left) for the lamp's health, night dimming, a wake-up alarm, the New Year show, the microphone and Wi-Fi." },
 ];
 // gesture list on the Touch controls page, with the same drawings
 [["one", "Slide one finger round", "Next colour, display or party effect"], ["two", "Two fingers, turn", "Next side: lamp, displays, party"],
@@ -1165,10 +1190,11 @@ function niceTicks(lo, hi, n) {
 const D = { mode: "lava", theme: "Classic", bright: 15, ny: -1, s: null, party: "bars" };
 function demoStatus() {
   const disp = ["weather", "sky"].includes(D.mode);
-  D.s = D.s || { night: { on: false, from: "23:00", to: "07:00", brightness: 4 }, wake: { on: false, time: "07:00", minutes: 20, days: [0, 1, 2, 3, 4] },
+  D.s = D.s || { night: { on: false, from: "23:00", to: "07:00", brightness: 4 }, wake: { on: false, time: "07:00", minutes: 20, days: [0, 1, 2, 3, 4], light: "sunrise", sound: "off", start: "gentle" },
     gestures: { two_finger: true, hold: true }, network: { bluetooth: true, hotspot: true }, new_year_in_displays: false };
   const PN = { bars: "Bars", lava: "Dancing lava", rings: "Rings" };
   return { ok: true, mode: D.mode === "aquarium" ? "aquarium" : "lava", group: disp ? "displays" : D.mode === "party" ? "party" : "lamp", view: disp ? D.mode : "weather", theme: D.theme,
+    alarm_sounds: { beeps: "Beeps", rising: "Rising", chirps: "Chirps", heartbeat: "Heartbeat", ticks: "Ticks" },
     party: D.party, party_names: PN, microphone: true, sound_level: D.mode === "party" ? 0.3 + 0.6 * Math.random() : 0,
     showing: D.ny >= 0 ? "New Year · " + NY_STAGES[D.ny].name : D.mode === "lava" ? "Lava · " + D.theme : D.mode === "party" ? "Party · " + PN[D.party] : NAMES[D.mode],
     led_ma: (6.5 + Math.random()) / 5.04 * 1000, power: { pi_w: 2.8 + Math.random() * 0.3 }, health: { level: "ok", temp: 46 + Math.random() * 2, volts: 5.04 },
