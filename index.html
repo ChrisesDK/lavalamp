@@ -133,6 +133,15 @@
   .page .card + .card { margin-top: .8rem; }
   .page h2 { font-size: 1rem; margin: 0 0 .5rem; padding: 0; }
   label { display: block; color: var(--muted); font-size: .9rem; margin: .7rem 0 .25rem; }
+  .sound-pick { display: flex; gap: 1rem; align-items: center; }
+  .mini-lamp { flex: none; display: flex; justify-content: center; width: 84px; }
+  .mini-lamp .lamp-frame { --lw: 64px; }
+  .sound-list { display: grid; gap: .35rem; flex: 1; min-width: 0; }
+  .sound-list button { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; text-align: left; font: inherit; color: var(--text);
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: .45rem .7rem; cursor: pointer; transition: border-color .2s, background .2s; }
+  .sound-list button small { color: var(--muted); font-size: .8rem; }
+  .sound-list button[aria-checked="true"] { border-color: var(--lava); background: color-mix(in srgb, var(--lava) 14%, var(--panel-2)); }
+  .sound-list button.playing small::after { content: " · playing"; color: var(--lava); }
   label.check { display: flex; gap: .6rem; align-items: center; color: var(--text); font-size: 1rem; cursor: pointer; margin: .5rem 0; }
   label.check input { width: 1.15rem; height: 1.15rem; accent-color: var(--lava); flex: none; }
   .row { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }
@@ -304,10 +313,14 @@
           <option value="sunrise">Sunrise – fades in</option><option value="full">Full brightness at once</option><option value="off">No light</option></select></div>
         <div id="w-min-box"><label for="w-min">Sunrise takes (min)</label><input type="number" id="w-min" min="5" max="60" value="20" style="width:5.5rem"></div>
       </div>
-      <div class="row" style="margin-top:.6rem">
-        <div><label for="w-sound">Sound</label><span class="row" style="gap:.4rem;flex-wrap:nowrap"><select id="w-sound"><option value="off">No sound</option></select>
-          <button type="button" class="btn" id="w-play" aria-label="Play this sound on the lamp">Play</button></span></div>
-        <div id="w-start-box"><label for="w-start">Sound starts</label><select id="w-start">
+      <label style="margin-top:.8rem">Sound <span class="muted small">– tap one to hear and see it on the lamp</span></label>
+      <div class="sound-pick">
+        <div class="mini-lamp"><canvas id="w-lamp" aria-label="Picture of the alarm sound"></canvas></div>
+        <div class="sound-list" id="w-sounds" role="radiogroup" aria-label="Alarm sound"></div>
+      </div>
+      <input type="hidden" id="w-sound" value="off">
+      <div class="row" id="w-start-box" style="margin-top:.6rem">
+        <div><label for="w-start">Sound starts</label><select id="w-start">
           <option value="gentle">Gently – builds up over 2 min</option><option value="abrupt">At once – at the alarm time</option></select></div>
       </div>
       <label style="margin-top:.6rem">Days</label><div class="days" id="w-days"></div>
@@ -447,7 +460,7 @@
 </div>
 <div class="toast" id="toast" hidden role="status"></div>
 
-<script src="lamp.js"></script>
+<script src="lamp.js?v=2026-12-19"></script>
 <script>
 "use strict";
 // Icons: Lucide (lucide.dev, ISC licence, (c) Lucide Icons and Contributors), plus a lava lamp drawn in the same style.
@@ -1022,10 +1035,9 @@ function fillSettings(s) {
   if (Date.now() < editingUntil) return;
   $("#n-on").checked = s.night.on; $("#n-from").value = s.night.from; $("#n-to").value = s.night.to; $("#n-b").value = s.night.brightness;
   $("#w-on").checked = s.wake.on; $("#w-time").value = s.wake.time; $("#w-min").value = s.wake.minutes;
-  const ws = $("#w-sound");
-  if (status?.alarm_sounds && ws.options.length < 2)
-    for (const [k, label] of Object.entries(status.alarm_sounds)) ws.add(new Option(label, k));
-  $("#w-light").value = s.wake.light || "sunrise"; ws.value = s.wake.sound || "off"; $("#w-start").value = s.wake.start || "gentle";
+  if (status?.alarm_sounds) soundTiles(status.alarm_sounds, status.alarm_looks || {});
+  $("#w-light").value = s.wake.light || "sunrise"; $("#w-start").value = s.wake.start || "gentle";
+  pickSound(s.wake.sound || "off");
   wakeShow();
   $$("[data-day]").forEach(c => c.checked = s.wake.days.includes(+c.dataset.day));
   $("#g-two").checked = s.gestures.two_finger; $("#g-hold").checked = s.gestures.hold;
@@ -1045,14 +1057,53 @@ function autosave(selector, build) {
 // Alarm: show only the options that matter for the choices made.
 function wakeShow() {
   $("#w-min-box").hidden = $("#w-light").value !== "sunrise";
-  const snd = $("#w-sound").value !== "off";
-  $("#w-start-box").hidden = !snd; $("#w-play").hidden = !snd;
+  $("#w-start-box").hidden = $("#w-sound").value === "off";
 }
-["#w-light", "#w-sound"].forEach(id => $(id).addEventListener("change", wakeShow));
-$("#w-play").onclick = async () => {
-  const r = await call({ cmd: "alarm_preview", sound: $("#w-sound").value });
-  toast(r.ok ? (r.buzzer === false ? "The lamp has no sound right now" : "Playing on the lamp") : "Couldn't play: " + (r.error || ""));
-};
+$("#w-light").addEventListener("change", wakeShow);
+// Sound tiles with a small lamp beside them: tapping a sound picks it, plays it
+// on the lamp (which shows that sound's picture) and plays the same picture here.
+const miniLamp = new Lamp($("#w-lamp"), { scene: "alarm:" });
+lampFrame($("#w-lamp"));
+$("#w-lamp").width = 128; $("#w-lamp").height = 256;
+const LOOKS = { beeps: "Rings rising from the base", rising: "Light climbing step by step", chirps: "Sparks fluttering upwards",
+                heartbeat: "Two glows beating", ticks: "A light stepping round" };
+let tilesFor = "", previewTimer = 0;
+function soundTiles(sounds, looks) {
+  const key = Object.keys(sounds).join();
+  if (key === tilesFor) return;
+  tilesFor = key;
+  const list = $("#w-sounds"); list.innerHTML = "";
+  const add = (k, name, look) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.setAttribute("role", "radio"); b.dataset.sound = k;
+    b.innerHTML = `<b></b><small></small>`; b.querySelector("b").textContent = name; b.querySelector("small").textContent = look;
+    b.onclick = () => choose(k);
+    list.appendChild(b);
+  };
+  add("off", "No sound", "Only the light");
+  for (const [k, name] of Object.entries(sounds)) add(k, name, looks[k] || LOOKS[k] || "");
+  pickSound($("#w-sound").value);
+}
+function pickSound(k) {
+  $("#w-sound").value = k;
+  $$("#w-sounds button").forEach(b => b.setAttribute("aria-checked", b.dataset.sound === k));
+  wakeShow();
+}
+async function choose(k) {
+  const changed = $("#w-sound").value !== k;
+  pickSound(k);
+  if (changed) $("#w-sound").dispatchEvent(new Event("change"));          // saves
+  clearTimeout(previewTimer);
+  $$("#w-sounds button").forEach(b => b.classList.toggle("playing", b.dataset.sound === k && k !== "off"));
+  miniLamp.setScene("alarm:");
+  if (k === "off") return;
+  miniLamp.setScene("alarm:" + k);
+  previewTimer = setTimeout(() => { miniLamp.setScene("alarm:"); $$("#w-sounds button").forEach(b => b.classList.remove("playing")); }, 5200);
+  const r = await call({ cmd: "alarm_preview", sound: k });
+  if (!r.ok) toast("Couldn't play it on the lamp: " + (r.error || ""));
+  else if (r.buzzer === false) toast("The lamp has no sound right now – showing the picture only");
+}
+soundTiles({ beeps: "Beeps", rising: "Rising", chirps: "Chirps", heartbeat: "Heartbeat", ticks: "Ticks" }, LOOKS);
 autosave("#p-night input, #p-night select", () => ({
   night: { on: $("#n-on").checked, from: $("#n-from").value, to: $("#n-to").value, brightness: +$("#n-b").value },
   wake: { on: $("#w-on").checked, time: $("#w-time").value, minutes: +$("#w-min").value, days: $$("[data-day]").filter(c => c.checked).map(c => +c.dataset.day),

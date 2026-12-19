@@ -56,6 +56,23 @@ function hsv(h, s, v) {
   return [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][((i % 6) + 6) % 6];
 }
 
+// Alarm sounds (same rhythms as alarm.py) and their pictures.
+const ALARM_SOUNDS = (() => {
+  const r = (n, a) => Array.from({ length: n }, () => a);
+  return {
+    beeps: { notes: r(4, [90, 90]), gap: 700 },
+    rising: { notes: [[70, 90], [0, 350], [70, 90], [70, 90], [0, 350], [70, 90], [70, 90], [70, 90]], gap: 900 },
+    chirps: { notes: r(7, [18, 40]), gap: 900 },
+    heartbeat: { notes: [[60, 110], [130, 0]], gap: 850 },
+    ticks: { notes: [[25, 0]], gap: 950 },
+  };
+})();
+const ALARM_LOOKS = {
+  beeps: { colour: [1, 0.62, 0.28], life: 1.3 }, rising: { colour: [1, 0.45, 0.35], life: 1.6 },
+  chirps: { colour: [1, 0.85, 0.45], life: 0.8 }, heartbeat: { colour: [1, 0.22, 0.28], life: 1.2 },
+  ticks: { colour: [1, 0.78, 0.55], life: 2.4 },
+};
+
 class Lamp {
   constructor(canvas, opts = {}) {
     this.canvas = canvas;
@@ -98,7 +115,7 @@ class Lamp {
     return b.r * k;
   }
 
-  setScene(scene) { if (scene !== this.scene) { this.scene = scene; this.livePrev = this.liveNext = null; this.reset(); } }
+  setScene(scene) { if (scene !== this.scene) { this.scene = scene; this.livePrev = this.liveNext = null; this.al = null; this.reset(); } }
 
   // --- drawing helpers -------------------------------------------------------
   clear(c) { for (let i = 0; i < LW * LH; i++) { this.buf[i * 3] = c[0]; this.buf[i * 3 + 1] = c[1]; this.buf[i * 3 + 2] = c[2]; } }
@@ -330,6 +347,58 @@ class Lamp {
     }
   }
 
+  // --- alarm sounds: the same pictures as the lamp draws (alarm.py) -----------
+  // The alarm scene is dark with a faint breathing ember at the base; every
+  // beep of the chosen sound starts a soft movement. Plays the sound's rhythm
+  // over and over while the scene shows.
+  alarm(dt, name) {
+    const t = this.t, A = this.al || (this.al = { name: null, beeps: [], next: 0, n: 0 });
+    if (A.name !== name) { A.name = name; A.beeps = []; A.next = t + 0.6; }
+    const snd = ALARM_SOUNDS[name] || ALARM_SOUNDS.beeps, look = ALARM_LOOKS[name] || ALARM_LOOKS.beeps;
+    if (ALARM_SOUNDS[name] && t >= A.next) {   // next phrase (no sound name: just the ember)
+      let at = t, k = 0;
+      for (const [on, off] of snd.notes) { if (on) A.beeps.push({ t: at, k: k++, n: ++A.n, x: this.rng() * LW, y: this.rng() }); at += (on + off) / 1000; }
+      A.next = at + snd.gap / 1000;
+    }
+    A.beeps = A.beeps.filter(b => t - b.t < look.life + 1);
+    const live = A.beeps.filter(b => b.t <= t), col = look.colour;
+    const g = 0.10 + 0.05 * Math.sin(t * 2 * Math.PI / 4);
+    const alpha = new Float32Array(LW * LH);
+    const blob = (cx, cy, r, soft, a) => {
+      for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) {
+        const dx = ((x - cx + LW * 1.5) % LW) - LW / 2, d = Math.hypot(dx, y - cy);
+        const v = clamp((r - d) / soft + 0.5) * a, i = x + y * LW; if (v > alpha[i]) alpha[i] = v;
+      }
+    };
+    const band = (h, w, a) => {
+      for (let y = 0; y < LH; y++) { const v = Math.exp(-(((y - h) / w) ** 2)) * a; for (let x = 0; x < LW; x++) { const i = x + y * LW; if (v > alpha[i]) alpha[i] = v; } }
+    };
+    if (live.length && name === "heartbeat") {
+      const last = live[live.length - 1];
+      let swell = 0; for (const b of live.slice(-3)) swell += Math.min(1, (t - b.t) / 0.07) * Math.exp(-(t - b.t) / 0.22);
+      const rest = clamp(1 - (t - last.t - 0.9) / 0.6) * clamp((t - live[0].t) / 0.3);
+      for (const x of [4, 12]) blob(x, 14, 2.2 + 2.4 * swell, 1.6, 0.5 * rest);
+    } else if (live.length && name === "ticks") {
+      const last = live[live.length - 1];
+      let gl = Math.min(1, (t - last.t) / 0.22); gl = gl * gl * (3 - 2 * gl);
+      const pos = 2 * (last.n - 1 + gl), fade = clamp(1 - (t - last.t - 1.4) / 0.8);
+      [[0, 0.6], [1, 0.25], [2, 0.1]].forEach(([back, a]) => blob(pos - back, 12, 1.6, 1.2, a * fade));
+    } else for (const b of live) {
+      const age = t - b.t, env = Math.min(1, age / 0.08) * Math.max(0, 1 - age / look.life);
+      if (name === "rising") band(2 + 4.5 * b.k + 1.2 * age, 1.3, env * 0.6);
+      else if (name === "chirps") blob(b.x + 0.9 * Math.sin(age * 14), 4 + 10 * b.y + 9 * age, 1.0, 0.9, env * 0.6);
+      else { const h = age * 26 - 1; band(h, 1.1, env * 0.6 * Math.pow(Math.max(0, 1 - h / (LH + 2)), 0.6)); }
+    }
+    for (let y = 0; y < LH; y++) {
+      const e = Math.pow(clamp(1 - y / 6), 2) * g;
+      for (let x = 0; x < LW; x++) {
+        const i = x + y * LW, a = alpha[i], o = i * 3;
+        const base = [e, e * 0.5, e * 0.2];
+        for (let k = 0; k < 3; k++) this.buf[o + k] = base[k] * (1 - a) + col[k] * a;
+      }
+    }
+  }
+
   setFrame(bytes) {
     const now = performance.now();
     if (this.liveNext) {
@@ -410,6 +479,7 @@ class Lamp {
     else if (s.startsWith("weather:")) this.weather(dt, s.slice(8));
     else if (s.startsWith("ny:")) this.newYear(dt, s.slice(3));
     else if (s.startsWith("party:")) this.party(dt, s.slice(6));
+    else if (s.startsWith("alarm:")) this.alarm(dt, s.slice(6));
     this.draw();
     requestAnimationFrame(this.loop);
   }
