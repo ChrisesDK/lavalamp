@@ -102,12 +102,20 @@
   .styles button[aria-pressed="true"] { color: var(--text); border-color: var(--lava); background: #33201a; }
   .meter { height: 10px; border-radius: 5px; background: var(--panel-2); overflow: hidden; }
   .meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--lava), #ffd27a); transition: width .2s; }
-  #colour-row { flex-wrap: wrap; }
   .swatches { display: flex; gap: .5rem; justify-content: center; }
-  .mix { display: flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; color: var(--muted); font-size: .86rem; }
-  .mix[hidden] { display: none; }
-  .mix input { appearance: none; -webkit-appearance: none; width: 40px; height: 40px; border: 2px solid var(--line); border-radius: 50%; padding: 0; background: none; cursor: pointer; overflow: hidden; }
-  .mix input::-webkit-color-swatch-wrapper { padding: 0; } .mix input::-webkit-color-swatch { border: 0; border-radius: 50%; } .mix input::-moz-color-swatch { border: 0; border-radius: 50%; }
+  /* the custom circle: a small triangle says it opens */
+  .swatches .custom { position: relative; }
+  .swatches .custom::after { content: ""; position: absolute; right: -6px; bottom: -6px; width: 17px; height: 17px; border-radius: 50%; border: 2px solid var(--bg);
+    background: var(--text) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3E%3Cpath d='M3 4.8h7L6.5 9z' fill='%23120d14'/%3E%3C/svg%3E") center / 13px no-repeat; }
+  /* the colour wheel */
+  .wheel { position: relative; width: min(240px, 60vw, 38dvh); aspect-ratio: 1; margin: 1.2rem auto; border-radius: 50%; cursor: crosshair; touch-action: none;
+    background: radial-gradient(closest-side, #fff, rgba(255,255,255,0)), conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+  .wheel button { position: absolute; width: 26px; height: 26px; margin: -13px; padding: 0; border: 2px solid #fff; border-radius: 50%; font: 700 .8rem/1 system-ui, sans-serif;
+    box-shadow: 0 1px 5px rgba(0,0,0,.6); cursor: grab; touch-action: none; }
+  .wheel button[aria-current="true"] { width: 36px; height: 36px; margin: -18px; border-width: 3px; z-index: 1; font-size: 1rem; }
+  .code { display: flex; align-items: center; justify-content: space-between; gap: 1rem; color: var(--muted); }
+  .code input { width: 8.2rem; text-align: center; font: 1rem ui-monospace, Consolas, monospace; text-transform: uppercase; }
+  .code input[aria-invalid="true"] { border-color: var(--bad); }
   .swatches button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
   .swatches button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px var(--bg) inset; }
   input[type="range"] { accent-color: var(--lava); flex: 1; max-width: 300px; }
@@ -176,6 +184,7 @@
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   .seg button { font: inherit; font-size: .85rem; background: none; border: 0; color: var(--muted); padding: .3rem .7rem; cursor: pointer; }
   .seg button[aria-pressed="true"] { background: var(--panel-2); color: var(--text); }
+  .seg.wide { display: flex; } .seg.wide button { flex: 1; min-height: 42px; font-size: 1rem; } .seg.wide button[aria-pressed="true"] { background: var(--line); font-weight: 600; }
   .chart { position: relative; margin-top: .8rem; }
   .chart h3 { font-size: .9rem; margin: 0 0 .2rem; font-weight: 600; }
   .chart svg { display: block; width: 100%; height: 140px; overflow: visible; }
@@ -276,7 +285,6 @@
     </div>
     <div class="ctl-row" id="colour-row">
       <div class="swatches" id="swatches" role="group" aria-label="Colours"></div>
-      <div class="mix" id="mix" hidden><span>Your two colours</span><input type="color" id="mix-a" aria-label="First colour" title="First colour"><input type="color" id="mix-b" aria-label="Second colour" title="Second colour"></div>
     </div>
     <div class="ctl-row"><span class="dim-ico"><i data-icon="sun-dim" data-size="20"></i></span><input type="range" id="bright" min="1" max="15" value="15" aria-label="Brightness"><span class="dim-ico"><i data-icon="sun" data-size="22"></i></span></div>
     <button class="glance" id="glance">Health <b id="g-state">–</b> · <span id="g-nums">–</span><i data-icon="chevron-right" data-size="16"></i></button>
@@ -443,6 +451,15 @@
     <div id="stages"></div>
     <label class="check" style="margin-top:1rem"><input type="checkbox" id="g-nyd"> Also run it while the displays are on</label>
     <div class="row"><button class="btn primary" id="ny-auto">Stop preview</button><button class="btn" data-close>Close</button></div>
+  </div>
+</div>
+<div class="sheet" id="mix-sheet" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="mix-h">
+    <h2 id="mix-h">Custom colours</h2>
+    <div class="seg wide" role="group" aria-label="Colour to change"><button>Colour 1</button><button>Colour 2</button></div>
+    <div class="wheel" id="wheel"><button role="slider" aria-label="Colour 1">1</button><button role="slider" aria-label="Colour 2">2</button></div>
+    <label class="code"><span id="mix-hint">Colour code</span><input type="text" id="mix-code" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <div class="row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mix-ok">Confirm</button></div>
   </div>
 </div>
 <div class="sheet" id="help-sheet" hidden>
@@ -918,7 +935,7 @@ async function refresh() {
   if (!r.ok) return;
   status = r;
   const mode = r.mode === "aquarium" ? "aquarium" : r.group === "lamp" ? "lava" : r.group === "party" ? "party" : r.view;
-  markMode(mode); if (r.mix && !$("#mix").contains(document.activeElement)) showMix(r.mix);
+  markMode(mode); if (r.mix) showMix(r.mix);
   markTheme(r.theme); showColours(mode);
   micShow(r);
   if (document.activeElement !== $("#bright")) { $("#bright").value = r.settings.brightness; showBright(); }
@@ -980,21 +997,88 @@ THEMES.forEach(th => {
   const b = document.createElement("button");
   b.style.background = `rgb(${th.edge.map(v => Math.round(v * 255)).join(",")})`;
   b.title = th.name; b.setAttribute("aria-label", th.name); b.dataset.theme = th.name;
-  b.onclick = async () => { markTheme(th.name); await call({ cmd: "set", theme: th.name, mode: status?.group === "party" && status?.mode !== "aquarium" ? "party" : "lava" }); refresh(); };
+  if (th.mix) { b.className = "custom"; b.setAttribute("aria-haspopup", "dialog"); }
+  b.onclick = async () => {
+    // Custom circle, already on: change its colours. (The New Year show hides it, so then switch to it first.)
+    if (th.mix && b.getAttribute("aria-pressed") === "true" && !(status?.new_year?.active && status.group === "lamp")) return openMix();
+    markTheme(th.name); await call({ cmd: "set", theme: th.name, mode: status?.group === "party" && status?.mode !== "aquarium" ? "party" : "lava" }); refresh();
+  };
   sw.appendChild(b);
 });
 const MIX = THEMES[THEMES.length - 1].name;
-const markTheme = name => { sw.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.theme === name)); $("#mix").hidden = name !== MIX; };
-// My mix: one circle cut diagonally, and a colour picker for each half.
+const markTheme = name => { sw.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.theme === name));
+  const c = sw.querySelector(".custom"), on = name === MIX;
+  c.title = on ? "Change your two colours" : MIX; c.setAttribute("aria-label", on ? "My mix: change your two colours" : MIX); };
+// My mix: one circle cut diagonally. Press it again to change the colours.
 function showMix([a, b]) {
-  setMix(a, b); $("#mix-a").value = a; $("#mix-b").value = b;
-  sw.querySelector(`[data-theme="${MIX}"]`).style.background = `linear-gradient(135deg, ${a} 50%, ${b} 50%)`;
+  setMix(a, b);
+  sw.querySelector(".custom").style.background = `linear-gradient(135deg, ${a} 50%, ${b} 50%)`;
 }
 showMix(THEMES[THEMES.length - 1].mix);
-["#mix-a", "#mix-b"].forEach(id => {
-  $(id).oninput = () => showMix([$("#mix-a").value, $("#mix-b").value]);
-  $(id).onchange = async () => { await call({ cmd: "settings", settings: { mix: [$("#mix-a").value, $("#mix-b").value] } }); $(id).blur(); refresh(); };
+// The colour wheel. Direction = hue, distance from the middle = strength.
+// Works on a copy: nothing changes on the lamp before Confirm.
+const wheel = $("#wheel"), knobs = [...wheel.children], segs = [...$$("#mix-sheet .seg button")], code = $("#mix-code");
+let draft = [], cur = 0;                       // draft: two of { h: 0..360, s: 0..1, hex }
+const toHex = (h, s) => "#" + [5, 3, 1].map(n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, "0"); }).join("");
+const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+function fromHex(hex) {
+  const [r, g, b] = rgbOf(hex), top = Math.max(r, g, b), d = top - Math.min(r, g, b);
+  const h = !d ? 0 : top === r ? (g - b) / d : top === g ? 2 + (b - r) / d : 4 + (r - g) / d;
+  return { h: (h * 60 + 360) % 360, s: top ? d / top : 0, hex };
+}
+function codeOk(ok) { code.setAttribute("aria-invalid", !ok); $("#mix-ok").disabled = !ok; $("#mix-hint").textContent = ok ? "Colour code" : "Use a code like #FF4D00"; }
+function drawMix(typing) {
+  draft.forEach((c, i) => {
+    const k = knobs[i], a = c.h * Math.PI / 180, [r, g, b] = rgbOf(c.hex);
+    k.style.left = 50 + 50 * c.s * Math.sin(a) + "%"; k.style.top = 50 - 50 * c.s * Math.cos(a) + "%";
+    k.style.background = c.hex; k.style.color = r * .3 + g * .59 + b * .11 > 140 ? "#000" : "#fff";
+    k.setAttribute("aria-current", i === cur); segs[i].setAttribute("aria-pressed", i === cur);
+    k.setAttribute("aria-valuemin", 0); k.setAttribute("aria-valuemax", 360); k.setAttribute("aria-valuenow", Math.round(c.h)); k.setAttribute("aria-valuetext", c.hex);
+  });
+  if (!typing) { code.value = draft[cur].hex.toUpperCase(); codeOk(true); }
+}
+function pickColour(h, s) { draft[cur] = { h, s, hex: toHex(h, s) }; drawMix(); }
+function openMix() {
+  draft = THEMES[THEMES.length - 1].mix.map(fromHex); cur = 0; drawMix();
+  $("#mix-sheet").hidden = false; segs[0].focus({ preventScroll: true });
+}
+segs.forEach((b, i) => b.onclick = () => { cur = i; drawMix(); });
+const dragTo = e => {
+  const q = wheel.getBoundingClientRect(), x = (e.clientX - q.left) / q.width * 2 - 1, y = (e.clientY - q.top) / q.height * 2 - 1;
+  pickColour((Math.atan2(x, -y) * 180 / Math.PI + 360) % 360, Math.min(1, Math.hypot(x, y)));
+};
+wheel.onpointerdown = e => {                   // press a knob to choose it, anywhere else to move the chosen one there
+  e.preventDefault(); wheel.setPointerCapture(e.pointerId);
+  const k = knobs.indexOf(e.target);
+  if (k >= 0) { cur = k; drawMix(); } else dragTo(e);
+  knobs[cur].focus({ preventScroll: true });
+  wheel.onpointermove = dragTo;
+};
+wheel.onpointerup = wheel.onpointercancel = () => { wheel.onpointermove = null; };
+knobs.forEach((k, i) => {
+  k.onfocus = () => { if (cur !== i) { cur = i; drawMix(); } };
+  k.onkeydown = e => {
+    const d = { ArrowRight: [5, 0], ArrowLeft: [-5, 0], ArrowUp: [0, .05], ArrowDown: [0, -.05] }[e.key];
+    if (!d) return;
+    e.preventDefault(); pickColour((draft[i].h + d[0] + 360) % 360, Math.min(1, Math.max(0, draft[i].s + d[1])));
+  };
 });
+code.oninput = () => {
+  let v = code.value.trim().replace("#", "");
+  if (/^[0-9a-f]{3}$/i.test(v)) v = [...v].map(c => c + c).join("");
+  const ok = /^[0-9a-f]{6}$/i.test(v);
+  codeOk(ok);
+  if (ok) { draft[cur] = fromHex("#" + v.toLowerCase()); drawMix(true); }
+};
+code.onkeydown = e => { if (e.key === "Enter") $("#mix-ok").click(); };
+$("#mix-ok").onclick = async () => {
+  const mix = draft.map(c => c.hex), b = $("#mix-ok");
+  b.disabled = true;
+  const r = await call({ cmd: "settings", settings: { mix } });
+  b.disabled = false;
+  if (!r.ok) return toast("Couldn't save the colours. Try again.");
+  $("#mix-sheet").hidden = true; showMix(mix); sw.querySelector(".custom").focus({ preventScroll: true }); refresh();
+};
 const showBright = () => { const v = +$("#bright").value; $("#bright").setAttribute("aria-valuetext", v + " percent"); sim.brightness = 0.35 + 0.65 * v / 15; };
 $("#bright").oninput = showBright;
 $("#bright").onchange = () => call({ cmd: "set", brightness: +$("#bright").value });
@@ -1135,7 +1219,7 @@ const GUIDE = [
   { title: "Switch side by touch", scenes: [["lava", "Turn two fingers…", "two"], ["weather:clear", "…light sweeps up into the displays", "two"], ["party", "Again: into Party", "two"], ["lava", "Again: back to the lamp", "hold"]],
     text: "Two fingers on opposite sides of the base, turned the same way – like opening a jar – go to the next side: lamp, displays, party. Or hold one finger for 2 seconds." },
   { title: "Next colour or display", scenes: [["theme:0", "Classic", "one"], ["theme:1", "Ocean", "one"], ["theme:2", "Purple", "one"], ["theme:4", "Sunset", "one"]],
-    text: "Slide one finger round the base. In lava and Party it changes the colour; My mix is two colours you pick here in the app. In the displays, dots at the top show which one is on: 1 weather, 2 time of day." },
+    text: "Slide one finger round the base. In lava and Party it changes the colour; My mix is two colours of your own: when it is on, press its circle in the app again to change them. In the displays, dots at the top show which one is on: 1 weather, 2 time of day." },
   { title: "Reading the displays", scenes: [["weather:rain", "Weather: the sky outside now"], ["time", "Time of day: the colour of the sky"]],
     text: "Both are slow colours, like the background of a weather app. Weather: gold over blue is sun, white on blue clouds, streaks of blue rain, violet thunder. Time of day: rose at dawn, blue by day, orange and purple at dusk, navy at night. Tap the base for a thermometer: blue cold, red warm." },
   { title: "Taps", scenes: [["lava", "Lava: a ball of light", "tap"], ["aquarium", "10 quick taps: the aquarium", "taps"]],
