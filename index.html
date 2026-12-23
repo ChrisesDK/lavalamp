@@ -102,7 +102,12 @@
   .styles button[aria-pressed="true"] { color: var(--text); border-color: var(--lava); background: #33201a; }
   .meter { height: 10px; border-radius: 5px; background: var(--panel-2); overflow: hidden; }
   .meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--lava), #ffd27a); transition: width .2s; }
+  #colour-row { flex-wrap: wrap; }
   .swatches { display: flex; gap: .5rem; justify-content: center; }
+  .mix { display: flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; color: var(--muted); font-size: .86rem; }
+  .mix[hidden] { display: none; }
+  .mix input { appearance: none; -webkit-appearance: none; width: 40px; height: 40px; border: 2px solid var(--line); border-radius: 50%; padding: 0; background: none; cursor: pointer; overflow: hidden; }
+  .mix input::-webkit-color-swatch-wrapper { padding: 0; } .mix input::-webkit-color-swatch { border: 0; border-radius: 50%; } .mix input::-moz-color-swatch { border: 0; border-radius: 50%; }
   .swatches button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
   .swatches button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px var(--bg) inset; }
   input[type="range"] { accent-color: var(--lava); flex: 1; max-width: 300px; }
@@ -256,7 +261,7 @@
   <section class="fit" id="s-home" hidden>
     <div class="banner warn" id="demo-note" hidden><span>Demo – no lamp connected.</span><button class="linkish small" id="demo-exit">Exit</button></div>
     <div class="banner warn" id="lost-note" hidden><span>Lost the connection to the lamp.</span><button class="btn" id="reconnect">Reconnect</button></div>
-    <div class="banner blue" id="offline-note" hidden><span>No Wi-Fi: no weather, and the sun may be in the wrong place.</span><button class="btn" id="offline-fix">Connect</button></div>
+    <div class="banner blue" id="offline-note" hidden><span>No Wi-Fi: no weather, and the clock may be wrong.</span><button class="btn" id="offline-fix">Connect</button></div>
     <div class="stage" data-lamp></div>
     <div class="caption"><span id="caption">–</span><span class="live" id="live-tag" hidden>live</span></div>
     <p class="explain" id="explain"></p>
@@ -269,11 +274,10 @@
       <span class="sep"></span>
       <button data-mode="party" aria-label="Party: the lamp reacts to sound" title="Party"><i data-icon="audio-lines" data-size="26"></i></button>
     </div>
-    <div class="ctl-row" id="party-row" hidden><div class="styles" role="group" aria-label="Party effect">
-      <button data-party="bars" aria-label="Bars" title="Bars"><i data-icon="chart-no-axes-column" data-size="22"></i></button>
-      <button data-party="lava" aria-label="Dancing lava" title="Dancing lava"><i data-icon="lava" data-size="22"></i></button>
-      <button data-party="rings" aria-label="Rings" title="Rings"><i data-icon="radio" data-size="22"></i></button></div></div>
-    <div class="ctl-row" id="colour-row"><div class="swatches" id="swatches" role="group" aria-label="Lava colour"></div></div>
+    <div class="ctl-row" id="colour-row">
+      <div class="swatches" id="swatches" role="group" aria-label="Colours"></div>
+      <div class="mix" id="mix" hidden><span>Your two colours</span><input type="color" id="mix-a" aria-label="First colour" title="First colour"><input type="color" id="mix-b" aria-label="Second colour" title="Second colour"></div>
+    </div>
     <div class="ctl-row"><span class="dim-ico"><i data-icon="sun-dim" data-size="20"></i></span><input type="range" id="bright" min="1" max="15" value="15" aria-label="Brightness"><span class="dim-ico"><i data-icon="sun" data-size="22"></i></span></div>
     <button class="glance" id="glance">Health <b id="g-state">–</b> · <span id="g-nums">–</span><i data-icon="chevron-right" data-size="16"></i></button>
   </section>
@@ -368,7 +372,7 @@
   <section class="page" id="p-mic" hidden>
     <div class="page-head"><button class="icon-btn back" aria-label="Back"><i data-icon="chevron-left"></i></button><h1>Party &amp; microphone</h1></div>
     <div class="card">
-      <p class="muted small" style="margin-top:0">In Party the lamp reacts to sound: bars, dancing lava or rings. It follows the beat and adjusts to loud or quiet music by itself.</p>
+      <p class="muted small" style="margin-top:0">In Party, bars of light jump with the sound, in the colours you choose for the lava. They follow the beat and adjust to loud or quiet music by themselves.</p>
       <p class="small" style="margin-bottom:.3rem">Hearing now</p>
       <div class="meter" aria-hidden="true"><i id="mic-level"></i></div>
       <p class="small muted" id="mic-note" style="margin:.4rem 0 0"></p>
@@ -463,7 +467,7 @@
 </div>
 <div class="toast" id="toast" hidden role="status"></div>
 
-<script src="lamp.js?v=2026-12-19b"></script>
+<script src="lamp.js?v=2026-12-22"></script>
 <script>
 "use strict";
 // Icons: Lucide (lucide.dev, ISC licence, (c) Lucide Icons and Contributors), plus a lava lamp drawn in the same style.
@@ -898,20 +902,15 @@ function explain(r, mode) {
     weather: w ? `The sky outside right now: ${w.name.toLowerCase()}, ${Math.round(w.temp)} °C.` : "The sky outside right now – needs Wi-Fi.",
     sky: skyWords(r.weather?.location),
     party: r.microphone === false ? "Party needs the microphone – see Party & microphone in the menu." :
-      { bars: "Bars jump with the music. Tap the base for a ripple.", lava: "The lava dances to the music: faster when it's loud, a new blob on the beat.",
-        rings: "Every beat sends a ring of light up the glass. Tap the base for a ripple." }[r.party] || "",
+      "Bars jump with the music. Tap the base for a ripple.",
   }[mode] || "";
 }
-// Time of day in words: where the real sun and moon are now.
+// Time of day in words: what the colours mean right now.
 function skyWords(loc) {
-  if (!loc || loc.lat == null) return "The real sun and moon, where they are now.";
-  const p = skyPositions(loc.lat, loc.lon, Date.now());
-  const dir = az => ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][Math.round(az / 45) % 8];
-  const [sa, sz] = p.sun, [ma, mz] = p.moon;
-  let sun = sa > 25 ? `The sun is high in the ${dir(sz)}` : sa > 0 ? `The sun is low in the ${dir(sz)}` : sa > -6 ? (sz < 180 ? "The sun is about to rise" : "The sun has just set") : "Night";
-  const phase = p.lit < 0.08 ? "" : p.lit < 0.4 ? "a crescent moon" : p.lit < 0.62 ? "a half moon" : p.lit < 0.95 ? "an almost full moon" : "a full moon";
-  const moon = ma > 0 && phase ? `, ${phase} in the ${dir(mz)}` : sa <= -6 ? ", no moon up" : "";
-  return sun + moon + ".";
+  if (!loc || loc.lat == null) return "The colours of the sky right now.";
+  const [alt, az] = skyPositions(loc.lat, loc.lon, Date.now()).sun, am = az < 180;
+  return alt < -18 ? "Night: deep blue." : alt < -9 ? (am ? "First light: teal blue." : "Last light: plum.") :
+    alt < -1 ? (am ? "Dawn: violet and rose." : "Dusk: purple and red.") : alt < 5 ? (am ? "Sunrise: pink and gold." : "Sunset: red and orange.") : "Daytime: blue sky.";
 }
 const LEVELS = { ok: ["OK", ""], warm: ["warm – dimmed", "warn"], low_power: ["weak power", "warn"], stopped: ["paused", "warn"], critical: ["critical", "warn"] };
 async function refresh() {
@@ -919,8 +918,8 @@ async function refresh() {
   if (!r.ok) return;
   status = r;
   const mode = r.mode === "aquarium" ? "aquarium" : r.group === "lamp" ? "lava" : r.group === "party" ? "party" : r.view;
-  markMode(mode); markTheme(r.theme); markParty(r.party);
-  $("#colour-row").hidden = mode !== "lava"; $("#party-row").hidden = mode !== "party";
+  markMode(mode); if (r.mix && !$("#mix").contains(document.activeElement)) showMix(r.mix);
+  markTheme(r.theme); showColours(mode);
   micShow(r);
   if (document.activeElement !== $("#bright")) { $("#bright").value = r.settings.brightness; showBright(); }
   set("#caption", r.showing);
@@ -962,31 +961,40 @@ function picture() {
   if (r.mode === "aquarium") sim.setScene("aquarium");
   else if (r.new_year?.active && r.group === "lamp") sim.setScene("ny:" + NY_STAGES[Math.max(0, r.new_year.index)].id);
   else if (r.group === "lamp") { sim.theme = Math.max(0, THEMES.findIndex(t => t.name === r.theme)); sim.setScene("lava"); }
-  else if (r.group === "party") { sim.theme = Math.max(0, THEMES.findIndex(t => t.name === r.theme)); sim.setScene("party:" + (r.party || "bars")); }
+  else if (r.group === "party") { sim.theme = Math.max(0, THEMES.findIndex(t => t.name === r.theme)); sim.setScene("party"); }
   else if (r.view === "sky") sim.setScene("time");
-  else sim.setScene("weather:" + (r.weather?.now?.kind || "cloudy"));
+  else sim.setScene("weather:" + (r.weather?.now?.kind || "unknown") + (r.weather?.now?.is_day === false ? "-night" : ""));
 }
 
 const markMode = m => $$("[data-mode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === m));
-$$("[data-mode]").forEach(b => b.onclick = async () => { markMode(b.dataset.mode); $("#colour-row").hidden = b.dataset.mode !== "lava"; $("#party-row").hidden = b.dataset.mode !== "party"; await call({ cmd: "set", mode: b.dataset.mode }); refresh(); });
-const markParty = p => $$("[data-party]").forEach(b => b.setAttribute("aria-pressed", b.dataset.party === p));
-$$("[data-party]").forEach(b => b.onclick = async () => { markParty(b.dataset.party); await call({ cmd: "set", party: b.dataset.party }); refresh(); });
+$$("[data-mode]").forEach(b => b.onclick = async () => { markMode(b.dataset.mode); showColours(b.dataset.mode); await call({ cmd: "set", mode: b.dataset.mode }); refresh(); });
+const showColours = mode => { $("#colour-row").hidden = mode !== "lava" && mode !== "party"; };      // Lava and Party share the colours
 // Party & microphone page: a live "hearing now" bar while the page is open.
 function micShow(r) {
   if (r.sound_level != null) $("#mic-level").style.width = Math.round(100 * r.sound_level) + "%";
   set("#mic-note", r.microphone === false ? "No microphone found. Check the wiring: VCC to 3.3 V, GND, OUT to GPIO17 (pin 11)." : "Play some music – the bar should jump with the beat.");
-  set("#m-mic", r.group === "party" ? "On: " + (r.party_names?.[r.party] || "") : "Sound you can see");
+  set("#m-mic", r.group === "party" ? "On" : "Sound you can see");
 }
 const sw = $("#swatches");
 THEMES.forEach(th => {
   const b = document.createElement("button");
-  const css = c => `rgb(${c.map(v => Math.round(v * 255)).join(",")})`;
-  b.style.background = `radial-gradient(circle at 50% 40%, ${css(th.core)}, ${css(th.edge)} 50%, ${css(th.bg)})`;
+  b.style.background = `rgb(${th.edge.map(v => Math.round(v * 255)).join(",")})`;
   b.title = th.name; b.setAttribute("aria-label", th.name); b.dataset.theme = th.name;
-  b.onclick = async () => { markTheme(th.name); await call({ cmd: "set", theme: th.name, mode: "lava" }); refresh(); };
+  b.onclick = async () => { markTheme(th.name); await call({ cmd: "set", theme: th.name, mode: status?.group === "party" && status?.mode !== "aquarium" ? "party" : "lava" }); refresh(); };
   sw.appendChild(b);
 });
-const markTheme = name => sw.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.theme === name));
+const MIX = THEMES[THEMES.length - 1].name;
+const markTheme = name => { sw.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.theme === name)); $("#mix").hidden = name !== MIX; };
+// My mix: one circle cut diagonally, and a colour picker for each half.
+function showMix([a, b]) {
+  setMix(a, b); $("#mix-a").value = a; $("#mix-b").value = b;
+  sw.querySelector(`[data-theme="${MIX}"]`).style.background = `linear-gradient(135deg, ${a} 50%, ${b} 50%)`;
+}
+showMix(THEMES[THEMES.length - 1].mix);
+["#mix-a", "#mix-b"].forEach(id => {
+  $(id).oninput = () => showMix([$("#mix-a").value, $("#mix-b").value]);
+  $(id).onchange = async () => { await call({ cmd: "settings", settings: { mix: [$("#mix-a").value, $("#mix-b").value] } }); $(id).blur(); refresh(); };
+});
 const showBright = () => { const v = +$("#bright").value; $("#bright").setAttribute("aria-valuetext", v + " percent"); sim.brightness = 0.35 + 0.65 * v / 15; };
 $("#bright").oninput = showBright;
 $("#bright").onchange = () => call({ cmd: "set", brightness: +$("#bright").value });
@@ -1122,21 +1130,21 @@ const guideLamp = new Lamp($("#guide-lamp"));
 lampFrame($("#guide-lamp")).style.setProperty("--lw", "min(105px, 14dvh)");
 $("#guide-lamp").width = 110; $("#guide-lamp").height = 220;
 const GUIDE = [
-  { title: "Three sides to the lamp", scenes: [["lava", "The lamp: lava"], ["aquarium", "The lamp: aquarium"], ["weather:partly", "The displays: weather"], ["time", "The displays: time of day"], ["party:bars", "Party: it hears music"]],
+  { title: "Three sides to the lamp", scenes: [["lava", "The lamp: lava"], ["aquarium", "The lamp: aquarium"], ["weather:partly", "The displays: weather"], ["time", "The displays: time of day"], ["party", "Party: it hears music"]],
     text: "The lamp shows lava or an aquarium. The displays show the weather or the time of day. Party reacts to music. Choose here in the app, or on the lamp itself." },
-  { title: "Switch side by touch", scenes: [["lava", "Turn two fingers…", "two"], ["weather:clear", "…light sweeps up into the displays", "two"], ["party:rings", "Again: into Party", "two"], ["lava", "Again: back to the lamp", "hold"]],
+  { title: "Switch side by touch", scenes: [["lava", "Turn two fingers…", "two"], ["weather:clear", "…light sweeps up into the displays", "two"], ["party", "Again: into Party", "two"], ["lava", "Again: back to the lamp", "hold"]],
     text: "Two fingers on opposite sides of the base, turned the same way – like opening a jar – go to the next side: lamp, displays, party. Or hold one finger for 2 seconds." },
-  { title: "Next colour, display or effect", scenes: [["theme:0", "Classic", "one"], ["theme:1", "Ocean", "one"], ["theme:2", "Purple", "one"], ["theme:4", "Sunset", "one"]],
-    text: "Slide one finger round the base. Dots at the top show which display or party effect is on: 1 weather, 2 time of day – or 1 bars, 2 dancing lava, 3 rings." },
-  { title: "Reading the displays", scenes: [["weather:rain", "Weather: the sky outside now"], ["time", "Time of day: the real sun and moon"]],
-    text: "Time of day: the lamp is the horizon all round you, and the sun and moon sit where they really are – the sun climbs in the morning and sinks at dusk. Tap the base for a thermometer: blue cold, red warm." },
+  { title: "Next colour or display", scenes: [["theme:0", "Classic", "one"], ["theme:1", "Ocean", "one"], ["theme:2", "Purple", "one"], ["theme:4", "Sunset", "one"]],
+    text: "Slide one finger round the base. In lava and Party it changes the colour; My mix is two colours you pick here in the app. In the displays, dots at the top show which one is on: 1 weather, 2 time of day." },
+  { title: "Reading the displays", scenes: [["weather:rain", "Weather: the sky outside now"], ["time", "Time of day: the colour of the sky"]],
+    text: "Both are slow colours, like the background of a weather app. Weather: gold over blue is sun, white on blue clouds, streaks of blue rain, violet thunder. Time of day: rose at dawn, blue by day, orange and purple at dusk, navy at night. Tap the base for a thermometer: blue cold, red warm." },
   { title: "Taps", scenes: [["lava", "Lava: a ball of light", "tap"], ["aquarium", "10 quick taps: the aquarium", "taps"]],
     text: "One tap on the lava sends up a ball of light. Ten quick taps on one sensor turn the aquarium on or off." },
   { title: "Everything else is in the menu", scenes: [["lava", ""]],
     text: "Open the menu (top left) for the lamp's health, night dimming, a wake-up alarm, the New Year show, the microphone and Wi-Fi." },
 ];
 // gesture list on the Touch controls page, with the same drawings
-[["one", "Slide one finger round", "Next colour, display or party effect"], ["two", "Two fingers, turn", "Next side: lamp, displays, party"],
+[["one", "Slide one finger round", "Next colour or display"], ["two", "Two fingers, turn", "Next side: lamp, displays, party"],
  ["hold", "Hold 2 seconds", "Also switches"], ["tap", "Tap", "Lava: light ball · displays: thermometer · party: ripple"], ["taps", "10 quick taps", "Aquarium on / off"]].forEach(([k, t, d]) => {
   const row = document.createElement("div"); row.appendChild(sensorRing(k, 64));
   row.insertAdjacentHTML("beforeend", `<div><b>${t}</b><small>${d}</small></div>`); $("#gest").appendChild(row);
@@ -1234,16 +1242,15 @@ function niceTicks(lo, hi, n) {
 // ===========================================================================
 // Demo (no lamp)
 // ===========================================================================
-const D = { mode: "lava", theme: "Classic", bright: 15, ny: -1, s: null, party: "bars" };
+const D = { mode: "lava", theme: "Classic", bright: 15, ny: -1, s: null };
 function demoStatus() {
   const disp = ["weather", "sky"].includes(D.mode);
   D.s = D.s || { night: { on: false, from: "23:00", to: "07:00", brightness: 4 }, wake: { on: false, time: "07:00", minutes: 20, days: [0, 1, 2, 3, 4], light: "sunrise", sound: "off", start: "gentle" },
-    gestures: { two_finger: true, hold: true }, network: { bluetooth: true, hotspot: true }, new_year_in_displays: false };
-  const PN = { bars: "Bars", lava: "Dancing lava", rings: "Rings" };
+    gestures: { two_finger: true, hold: true }, network: { bluetooth: true, hotspot: true }, new_year_in_displays: false, mix: THEMES[THEMES.length - 1].mix };
   return { ok: true, mode: D.mode === "aquarium" ? "aquarium" : "lava", group: disp ? "displays" : D.mode === "party" ? "party" : "lamp", view: disp ? D.mode : "weather", theme: D.theme,
     alarm_sounds: { beeps: "Beeps", rising: "Rising", chirps: "Chirps", heartbeat: "Heartbeat", ticks: "Ticks" },
-    party: D.party, party_names: PN, microphone: true, sound_level: D.mode === "party" ? 0.3 + 0.6 * Math.random() : 0,
-    showing: D.ny >= 0 ? "New Year · " + NY_STAGES[D.ny].name : D.mode === "lava" ? "Lava · " + D.theme : D.mode === "party" ? "Party · " + PN[D.party] : NAMES[D.mode],
+    mix: D.s.mix, microphone: true, sound_level: D.mode === "party" ? 0.3 + 0.6 * Math.random() : 0,
+    showing: D.ny >= 0 ? "New Year · " + NY_STAGES[D.ny].name : D.mode === "lava" ? "Lava · " + D.theme : D.mode === "party" ? "Party · " + D.theme : NAMES[D.mode],
     led_ma: (6.5 + Math.random()) / 5.04 * 1000, power: { pi_w: 2.8 + Math.random() * 0.3 }, health: { level: "ok", temp: 46 + Math.random() * 2, volts: 5.04 },
     network: { online: true, ssid: "Home Wi-Fi", ble: true }, link: { paired_devices: 1 },
     new_year: { active: D.ny >= 0, manual: true, index: D.ny, label: D.ny >= 0 ? NY_STAGES[D.ny].name : "" },
@@ -1259,8 +1266,7 @@ function demo(req) {
   }
   if (req.cmd === "set") {
     if (req.mode) { D.mode = req.mode; D.ny = -1; }
-    if (req.theme) { D.theme = req.theme; D.mode = "lava"; D.ny = -1; }
-    if (req.party) { D.party = req.party; D.mode = "party"; D.ny = -1; }
+    if (req.theme) { D.theme = req.theme; if (!req.mode) D.mode = "lava"; D.ny = -1; }
     if (req.brightness) D.bright = req.brightness;
   }
   if (req.cmd === "settings" && req.settings) { demoStatus(); Object.assign(D.s, req.settings); }

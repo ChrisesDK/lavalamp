@@ -12,7 +12,58 @@ const THEMES = [
   { name: "Forest",  bg: [0.0, 0.12, 0.03],  edge: [0.2, 0.8, 0.1],  core: [0.85, 1.0, 0.3] },
   { name: "Sunset",  bg: [0.2, 0.0, 0.12],   edge: [1.0, 0.2, 0.35], core: [1.0, 0.8, 0.3] },
   { name: "Ice",     bg: [0.02, 0.06, 0.15], edge: [0.4, 0.8, 1.0],  core: [0.95, 1.0, 1.0] },
+  { name: "My mix",  bg: [0, 0, 0], edge: [0, 0, 0], core: [0, 0, 0], mix: ["#ff4d00", "#8a2be2"] },    // filled in by setMix()
 ];
+// "My mix": the owner's two colours. First = the liquid and the rim of the
+// blobs, second = their heart (Party: the foot and the top of the bars).
+function setMix(a, b) {
+  const light = c => {                       // same lift for very dark picks as lavalamp.py
+    const v = [1, 3, 5].map(i => Math.pow(parseInt(c.slice(i, i + 2), 16) / 255, 1.25)), top = Math.max(...v);
+    return top < 1e-3 ? [0.6, 0.6, 0.6] : v.map(x => x * Math.max(top, 0.6) / top);
+  };
+  const th = THEMES[THEMES.length - 1], A = light(a);
+  Object.assign(th, { bg: A.map(v => v * 0.28), edge: A, core: light(b), mix: [a, b] });
+}
+setMix(...THEMES[THEMES.length - 1].mix);
+
+// The displays are moving colour backgrounds. Same numbers as displays.py:
+// sky = [top, middle, bottom], light = the moving light, k = its strength,
+// turn / climb = how fast it drifts round and up. Keep the two in step.
+const WEATHER_DAY = {
+  clear: { sky: [[1.0, 0.5, 0.03], [0.1, 0.42, 1.0], [0.0, 0.2, 1.0]], light: [1.0, 0.62, 0.08], k: 0.3, turn: 0.1, climb: 0.25 },
+  partly: { sky: [[0.1, 0.36, 1.0], [0.02, 0.25, 1.0], [0.0, 0.16, 0.9]], light: [0.8, 0.86, 1.0], k: 0.85, turn: 0.22, climb: 0.1 },
+  cloudy: { sky: [[0.2, 0.25, 0.36], [0.15, 0.2, 0.31], [0.1, 0.14, 0.24]], light: [0.55, 0.6, 0.7], k: 0.8, turn: 0.16, climb: 0.0 },
+  fog: { sky: [[0.42, 0.42, 0.42], [0.36, 0.37, 0.38], [0.28, 0.29, 0.31]], light: [0.62, 0.58, 0.52], k: 0.55, turn: 0.05, climb: 0.35 },
+  rain: { sky: [[0.03, 0.09, 0.22], [0.01, 0.08, 0.28], [0.0, 0.1, 0.38]], light: [0.02, 0.42, 1.0], k: 0.85, turn: 0.08, climb: -9.0 },
+  snow: { sky: [[0.16, 0.24, 0.42], [0.24, 0.34, 0.54], [0.5, 0.6, 0.78]], light: [0.85, 0.92, 1.0], k: 0.8, turn: 0.1, climb: -1.3 },
+  thunder: { sky: [[0.05, 0.0, 0.12], [0.08, 0.01, 0.24], [0.03, 0.04, 0.26]], light: [0.22, 0.05, 0.6], k: 0.75, turn: 0.14, climb: -3.0 },
+  unknown: { sky: [[0.0, 0.05, 0.25], [0.0, 0.07, 0.3], [0.0, 0.05, 0.25]], light: [0.0, 0.16, 0.5], k: 0.5, turn: 0.08, climb: 0.5 },
+};
+const WEATHER_NIGHT = {
+  clear: { sky: [[0.02, 0.01, 0.2], [0.02, 0.03, 0.34], [0.08, 0.02, 0.36]], light: [0.05, 0.12, 0.62], k: 0.6, turn: 0.07, climb: 0.15 },
+  partly: { sky: [[0.02, 0.02, 0.2], [0.02, 0.04, 0.3], [0.04, 0.03, 0.3]], light: [0.16, 0.19, 0.36], k: 0.8, turn: 0.18, climb: 0.1 },
+  cloudy: { sky: [[0.05, 0.06, 0.12], [0.05, 0.06, 0.12], [0.04, 0.05, 0.1]], light: [0.17, 0.18, 0.25], k: 0.8, turn: 0.14, climb: 0.0 },
+  fog: { sky: [[0.12, 0.12, 0.13], [0.11, 0.11, 0.12], [0.08, 0.08, 0.1]], light: [0.2, 0.18, 0.17], k: 0.55, turn: 0.05, climb: 0.35 },
+  rain: { sky: [[0.01, 0.03, 0.1], [0.0, 0.03, 0.13], [0.0, 0.04, 0.18]], light: [0.0, 0.18, 0.55], k: 0.85, turn: 0.08, climb: -9.0 },
+  snow: { sky: [[0.05, 0.07, 0.17], [0.08, 0.11, 0.24], [0.17, 0.21, 0.36]], light: [0.34, 0.4, 0.55], k: 0.8, turn: 0.1, climb: -1.3 },
+};
+// Sun height in degrees, then the sky from top to bottom.
+const SKY_MORNING = [
+  [-32, [0.0, 0.01, 0.16], [0.01, 0.02, 0.26], [0.02, 0.05, 0.32]],
+  [-13, [0.0, 0.04, 0.26], [0.02, 0.1, 0.38], [0.1, 0.14, 0.42]],
+  [-5, [0.08, 0.05, 0.42], [0.42, 0.07, 0.42], [1.0, 0.16, 0.16]],
+  [2, [0.22, 0.12, 0.62], [0.95, 0.2, 0.26], [1.0, 0.4, 0.05]],
+  [9, [0.05, 0.24, 1.0], [0.42, 0.3, 0.9], [1.0, 0.36, 0.26]],
+  [17, [0.01, 0.2, 1.0], [0.06, 0.3, 1.0], [0.42, 0.4, 1.0]],
+  [28, [0.0, 0.16, 1.0], [0.0, 0.3, 1.0], [0.06, 0.52, 1.0]]];
+const SKY_EVENING = [
+  [-32, [0.0, 0.01, 0.16], [0.01, 0.02, 0.26], [0.02, 0.05, 0.32]],
+  [-13, [0.05, 0.0, 0.22], [0.14, 0.0, 0.32], [0.3, 0.02, 0.3]],
+  [-5, [0.14, 0.0, 0.4], [0.55, 0.01, 0.32], [1.0, 0.07, 0.05]],
+  [2, [0.55, 0.05, 0.38], [1.0, 0.12, 0.08], [1.0, 0.26, 0.0]],
+  [9, [0.1, 0.18, 1.0], [0.62, 0.2, 0.72], [1.0, 0.28, 0.06]],
+  [17, [0.01, 0.18, 1.0], [0.1, 0.26, 1.0], [0.5, 0.34, 0.95]],
+  [28, [0.0, 0.16, 1.0], [0.0, 0.3, 1.0], [0.06, 0.52, 1.0]]];
 
 const NY_STAGES = [
   { id: "warm",       time: "16:00 – 18:30", name: "Warm glow",          text: "Calm orange lava. The evening starts." },
@@ -103,9 +154,14 @@ class Lamp {
     this.blobs = [];
     for (let i = 0; i < 4; i++) this.blobs.push(this.newBlob(i % 2 === 0, 4 + i * 6, 9));
     this.parts = [];
-    this.flash = 0; this.nextBolt = 3; this.bolt = null;
     this.nextLaunch = 0; this.lastX = 0;
-    this.fish = [0, 1, 2, 3].map(i => ({ x: i * 4, y: 9 + i * 4.5, v: 1.2 + i * 0.35, col: [[1, .25, .1], [1, .85, .1], [.15, .35, 1], [1, .5, .1]][i], len: [3, 2, 2, 3][i] }));
+    this.turn = this.rng() * 6.28; this.climb = this.rng() * 40; this.glow = null; this.nextGlow = 5;
+    // body, tail, height, size, speed (as in aquarium.py)
+    this.fish = [
+      { body: [1.0, 0.15, 0.0], tail: [1.0, 0.42, 0.04], lane: 25.0, s: 1.1, v: 0.95 },
+      { body: [1.0, 0.52, 0.0], tail: [0.7, 0.62, 0.05], lane: 16.8, s: 0.92, v: 1.25 },
+      { body: [1.0, 0.02, 0.24], tail: [0.75, 0.1, 0.55], lane: 8.8, s: 1.0, v: 0.8 },
+    ].map((f, i) => ({ ...f, x: 3 + i * 5.4, y: f.lane, dir: i === 1 ? -1 : 1, head: i === 1 ? -1 : 1, w: i * 2, turnAt: 9 + i * 7 }));
   }
 
   // A blob is born inside the pool (rising) or the top blob (sinking) and
@@ -185,158 +241,104 @@ class Lamp {
     this.parts = this.parts.filter(p => p.kind !== "bubble" || p.y < LH);
   }
 
+  // Big plain fish, as in aquarium.py: the diffuser swallows small details.
   aquarium(dt) {
-    this.sky([0.0, 0.08, 0.25], [0.0, 0.25, 0.45]);
-    for (let x = 0; x < LW; x++) {
-      const sand = 3 + Math.sin(x * 0.8) * 0.8;
-      for (let y = 0; y < sand; y++) this.put(x, y, [0.75, 0.55, 0.25]);
+    const TAU = 2 * Math.PI, t = this.t;
+    for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) {
+      const a = TAU * x / LW, k = y / (LH - 1), i = (x + y * LW) * 3;
+      const lit = (0.5 + 0.5 * Math.sin(a + 0.35 * t + 0.1 * y)) * (0.5 + 0.5 * Math.sin(2 * a - 0.5 * t)) * smooth(12, LH, y);
+      const sand = clamp(3.1 + 0.8 * Math.sin(a + 1) + 0.4 * Math.sin(2 * a + 4) - y);
+      const water = [0, 0.02 + 0.07 * k + 0.12 * lit, 0.12 + 0.18 * k + 0.18 * lit], c = mix(water, [0.34, 0.17, 0.03], sand);
+      this.buf[i] = c[0]; this.buf[i + 1] = c[1]; this.buf[i + 2] = c[2];
     }
-    for (const px of [1, 5, 9, 13]) {
-      const hgt = 10 + (px * 7) % 9;
-      for (let y = 3; y < hgt; y++) this.put(px + Math.sin(this.t * 1.2 + y * 0.35 + px) * 0.8 * (y / hgt), y, [0.1, 0.65, 0.15]);
+    for (const [wx, h, ph] of [[1.5, 9, 0], [9.5, 10, 4]]) for (let y = 0; y <= h; y++) for (let x = 0; x < LW; x++) {
+      const f = y / h, d = Math.abs(wrapDx(x, wx + 0.7 * Math.sin(0.6 * t + ph) * f ** 1.5));
+      this.put(x, y, [0, 0.2, 0.04], clamp(1.65 - 0.69 * f - d));
     }
+    if (this.rng() < 0.4 * dt) this.parts.push({ kind: "air", x: 13, y: 2, v: 4 + this.rng(), ph: this.rng() * 6 });
+    this.parts = this.parts.filter(p => p.kind !== "air" || (p.y += p.v * dt) < LH + 2);
+    for (const p of this.parts) if (p.kind === "air") for (let y = Math.floor(p.y) - 2; y <= p.y + 2; y++) for (let x = 0; x < LW; x++)
+      this.put(x, y, [0.1, 0.45, 0.7], clamp(1.9 - Math.hypot(wrapDx(x, p.x + 0.4 * Math.sin(2 * t + p.ph)) * 1.6, y - p.y)) * 0.8);
     for (const f of this.fish) {
-      f.x = (f.x + f.v * dt + LW) % LW;
-      for (let k = 0; k < f.len; k++) this.put(f.x - k, f.y + Math.sin(this.t * 2 + f.v) * 0.5, f.col);
-      this.put(f.x - f.len, f.y + Math.sin(this.t * 2 + f.v) * 0.5, f.col.map(v => v * 0.6));
-    }
-    this.bubbles(dt, 1.2, [0.7, 0.9, 1.0]);
-  }
-
-  clouds(n, col, speed, top = 22) {
-    for (let i = 0; i < n; i++) {
-      const cx = (i * LW / n + this.t * speed) % LW, cy = top + (i % 3) * 2.5;
+      if (t > f.turnAt) { f.dir = -f.dir; f.turnAt = t + 12 + this.rng() * 15; }
+      f.head += clamp(f.dir - f.head, -dt * 1.8, dt * 1.8);
+      f.x = (f.x + f.head * f.v * dt + LW) % LW; f.w += dt * (3.2 + 2 * f.v);
+      const y0 = f.lane + 1.2 * Math.sin(0.25 * t + f.lane) + 0.5 * Math.sin(0.7 * t + f.lane), s = f.s;
+      const turned = Math.max(0.35, Math.abs(f.head)), side = f.head >= 0 ? 1 : -1, beat = Math.sin(f.w), len = (1.15 + 0.25 * beat) * s;
       for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) {
-        const dx = wrapDx(x, cx), dy = y - cy;
-        const f = 7 / (dx * dx * 0.6 + dy * dy * 1.6 + 0.5);
-        const k = smooth(0.9, 1.6, f);
-        if (k > 0) this.put(x, y, col, k * 0.95);
+        const dx = wrapDx(x, f.x) * side / turned, dy = y - y0;
+        const near = Math.hypot((dx + 0.6 * s) / (4 * s), dy / (2.8 * s + 3.2));
+        if (near >= 1) continue;
+        this.put(x, y, [0, 0, 0], 0.8 * clamp((1 - near) * 3));
+        const v = (-dx - 1.7 * s) / len, k = clamp(v);
+        this.put(x, y, f.tail, clamp(3.6 * s * k - Math.abs(dy - 1.3 * Math.cos(f.w) * k) + 0.5) * clamp(v * len + 0.4) * clamp((1 - v) * len + 0.5));
+        const u = dx > 0 ? dx / (1.6 * s) : -dx / (2 * s);
+        if (u < 1) this.put(x, y, f.body, clamp(2.8 * s * (dx > 0 ? Math.sqrt(1 - u * u) : Math.cos(u * Math.PI / 2) ** 1.5) - Math.abs(dy) + 0.5));
       }
     }
   }
 
-  sun(x, y, col = [1, 0.85, 0.3], r = 2.6) {
-    for (let yy = 0; yy < LH; yy++) for (let xx = 0; xx < LW; xx++) {
-      const d = Math.hypot(wrapDx(xx, x), yy - y);
-      const ray = 0.25 * (1 + Math.sin(Math.atan2(yy - y, wrapDx(xx, x)) * 8 + this.t * 1.5));
-      if (d < r) this.put(xx, yy, col);
-      else this.add(xx, yy, col, clamp(1 - (d - r) / 5) * (0.35 + ray * 0.4));
-    }
+  // Big soft waves of light, 0..1 (displays.py: swell and curtains).
+  swell(x, y) {
+    const a = 2 * Math.PI * x / LW, h = y - this.climb;
+    return smooth(-1.3, 1.7, Math.sin(a - this.turn + 0.16 * h) + 0.7 * Math.sin(2 * a + 0.7 * this.turn - 0.23 * h + 1.3) + 0.8 * Math.sin(0.3 * h + 1.1 * Math.sin(a + 0.5 * this.turn)));
   }
+  curtains(x, y) {
+    const a = 8 * Math.PI * x / LW - this.turn, lane = ((Math.floor(a / (2 * Math.PI) + 0.5) % 4) + 4) % 4;
+    return smooth(0.15, 0.85, (0.5 + 0.5 * Math.cos(a)) * Math.pow(0.5 + 0.5 * Math.sin(0.3 * (y - this.climb) + lane * 2.4), 0.8) + 0.12);
+  }
+  three(sky, k) { return k < 0.5 ? mix(sky[2], sky[1], k * 2) : mix(sky[1], sky[0], k * 2 - 1); }
 
+  // The weather as a moving colour background. "clear-night" = the night version.
   weather(dt, kind) {
-    if (kind === "clear") {
-      this.sky([0.1, 0.35, 0.85], [0.45, 0.7, 1.0]);
-      this.sun((this.t * 0.4) % LW, 23);
-    } else if (kind === "partly") {
-      this.sky([0.12, 0.35, 0.8], [0.4, 0.62, 0.9]);
-      this.sun((this.t * 0.25) % LW, 23);
-      this.clouds(3, [0.92, 0.92, 0.95], 0.8, 21);
-    } else if (kind === "cloudy") {
-      this.sky([0.35, 0.38, 0.45], [0.5, 0.54, 0.6]);
-      this.clouds(5, [0.85, 0.86, 0.9], 0.6, 18);
-      this.clouds(3, [0.6, 0.62, 0.68], 1.0, 24);
-    } else if (kind === "fog") {
-      this.sky([0.45, 0.47, 0.5], [0.55, 0.57, 0.6]);
-      for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++)
-        this.add(x, y, [0.3, 0.3, 0.32], 0.5 + 0.5 * Math.sin(y * 0.5 + x * 0.3 + this.t * 0.6));
-    } else if (kind === "rain" || kind === "thunder") {
-      const storm = kind === "thunder";
-      this.sky(storm ? [0.08, 0.08, 0.14] : [0.2, 0.24, 0.32], storm ? [0.12, 0.13, 0.2] : [0.28, 0.33, 0.42]);
-      this.clouds(5, storm ? [0.22, 0.22, 0.3] : [0.45, 0.48, 0.55], 1.2, 25);
-      const rate = storm ? 14 : 10;                     // drops per second
-      if (this.rng() < rate * dt) this.parts.push({ kind: "drop", x: Math.floor(this.rng() * LW), y: 24, v: 14 + this.rng() * 6 });
-      for (const p of this.parts) if (p.kind === "drop") {
-        p.y -= p.v * dt;
-        this.add(p.x, p.y, [0.35, 0.6, 1.0], 0.9); this.add(p.x, p.y + 1, [0.35, 0.6, 1.0], 0.4);
-      }
-      this.parts = this.parts.filter(p => p.kind !== "drop" || p.y > 0);
-      for (let x = 0; x < LW; x++) this.put(x, 0, [0.15, 0.3, 0.6], 0.6 + 0.3 * Math.sin(x + this.t * 3));
-      if (storm) {
-        this.nextBolt -= dt;
-        if (this.nextBolt <= 0) {                     // gentle: at most one flash every few seconds
-          this.flash = 0.35; this.nextBolt = 3 + this.rng() * 5;
-          let x = this.rng() * LW; this.bolt = [];
-          for (let y = 24; y >= 2; y--) { x += (this.rng() - 0.5) * 2; this.bolt.push([x, y]); }
-        }
-        if (this.flash > 0) {
-          const k = this.flash / 0.35;
-          for (let i = 0; i < this.buf.length; i++) this.buf[i] += 0.35 * k;
-          for (const [bx, by] of this.bolt) this.put(bx, by, [1, 1, 0.85], k);
-          this.flash -= dt;
-        }
-      }
-    } else if (kind === "snow") {
-      this.sky([0.1, 0.12, 0.22], [0.22, 0.26, 0.38]);
-      this.clouds(4, [0.6, 0.62, 0.7], 0.4, 26);
-      if (this.rng() < 14 * dt) this.parts.push({ kind: "flake", x: this.rng() * LW, y: 25, v: 2.2 + this.rng() * 1.5, ph: this.rng() * 6 });
-      for (const p of this.parts) if (p.kind === "flake") {
-        p.y -= p.v * dt; p.x += Math.sin(this.t * 1.3 + p.ph) * 0.8 * dt;
-        this.splat(p.x, p.y, [1, 1, 1], 0.95);
-      }
-      this.parts = this.parts.filter(p => p.kind !== "flake" || p.y > 2);
-      for (let x = 0; x < LW; x++) for (let y = 0; y < 2 + Math.sin(x * 0.9); y++) this.put(x, y, [0.9, 0.93, 1.0]);
+    const night = kind.endsWith("-night"); kind = kind.replace("-night", "");
+    const w = (night && WEATHER_NIGHT[kind]) || WEATHER_DAY[kind] || WEATHER_DAY.unknown;
+    this.turn += dt * w.turn; this.climb += dt * w.climb;
+    if (kind === "thunder") {                       // a slow swell of light, never a flash
+      if ((this.nextGlow -= dt) <= 0) { this.nextGlow = 6 + this.rng() * 6; this.glow = { t: 0, x: this.rng() * LW }; }
+      if (this.glow && (this.glow.t += dt) > 2.3) this.glow = null;
+    }
+    const g = kind === "thunder" && this.glow, gk = g ? smooth(0, 0.7, g.t) * (1 - smooth(0.7, 2.3, g.t)) : 0;
+    for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) {
+      const up = y / (LH - 1);
+      let k = kind === "rain" ? this.curtains(x, y) : this.swell(x, y);
+      if (kind === "clear" && !night) k *= smooth(0.25, 0.9, up);
+      let c = mix(this.three(w.sky, up), w.light, k * w.k);
+      if (gk) c = mix(c, [0.62, 0.5, 1], 0.6 * gk * (0.5 + 0.5 * Math.cos(2 * Math.PI * wrapDx(x, g.x) / LW)) * (0.35 + 0.65 * up));
+      const i = (x + y * LW) * 3; this.buf[i] = c[0]; this.buf[i + 1] = c[1]; this.buf[i + 2] = c[2];
     }
   }
 
-  // The real sky: the sun and the moon where they are now, seen from the
-  // lamp's location. Compass direction = place round the lamp, height = row.
+  // The time of day as the colour of the sky, from the real sun at the lamp's
+  // location. The warm light is strongest on the side where the sun is.
   timeOfDay(dt) {
     const loc = this.location || { lat: 55.68, lon: 12.57 };
     const when = this.hour == null ? Date.now() : (() => { const d = new Date(); d.setHours(Math.floor(this.hour), (this.hour % 1) * 60, 0, 0); return d.getTime(); })();
-    const p = skyPositions(loc.lat, loc.lon, when);
-    const [sa, sz] = p.sun, [ma, mz] = p.moon;
-    const day = clamp((sa + 6) / 12);                                    // 0 night .. 1 day
-    const dusk = clamp(1 - Math.abs(sa) / 8) * 0.8;                      // red near sunrise / sunset
-    const top = mix(mix([0.01, 0.02, 0.08], [0.2, 0.45, 0.95], day), [0.35, 0.15, 0.4], dusk * 0.5);
-    const low = mix(mix([0.02, 0.03, 0.1], [0.45, 0.65, 1.0], day), [1.0, 0.45, 0.2], dusk);
-    for (let y = 0; y < LH; y++) { const c = mix(low, top, y / (LH - 1)); for (let x = 0; x < LW; x++) { const i = (x + y * LW) * 3; this.buf[i] = c[0]; this.buf[i + 1] = c[1]; this.buf[i + 2] = c[2]; } }
-    if (sa < -4) for (let i = 0; i < 14; i++) this.add((i * 7.3) % LW, 8 + (i * 5.7) % 23, [1, 1, 0.9], (0.3 + 0.3 * Math.sin(this.t * 2 + i)) * clamp((-4 - sa) / 8));
-    const [sx, sh] = skyXY(sa, sz);
-    if (sa > -3) { const lowSun = 1 - clamp(sa / 12); this.sun(sx, sh, [1, 0.85 - 0.45 * lowSun, 0.35 - 0.3 * lowSun], 2); }
-    if (ma > -2 && p.lit > 0.03) {
-      const [mx, mh] = skyXY(ma, mz), r = 1.9, side = wrapDx(sx, mx) > 0 ? 1 : -1, glow = sa < 0 ? 0.9 : 0.45;
-      for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) {
-        const disc = (cx) => clamp(r + 0.5 - Math.hypot(wrapDx(x, cx), y - mh));
-        const k = disc(mx) * (1 - disc(mx - side * 2 * r * p.lit));
-        if (k > 0) this.add(x, y, [0.85, 0.9, 1.0], k * glow);
-      }
-    }
-    for (let x = 0; x < LW; x++) {                                      // the hills: the horizon
-      const hill = 1.6 + 0.9 * Math.sin(x * 0.8) + 0.5 * Math.sin(x * 2.1 + 1);
-      for (let y = 0; y < 4; y++) { const k = clamp(hill - y); if (k > 0) this.put(x, y, [0.02, 0.03, 0.02], k); }
+    const [alt, az] = skyPositions(loc.lat, loc.lon, when).sun;
+    const sky = dayColours(alt, az, 90 - Math.abs(loc.lat - sunDeclination(when)));
+    this.turn += dt * 0.09; this.climb = 0;
+    const low = Math.max(0, 1 - Math.abs(alt - 2) / 12), sx = az / 360 * LW;
+    for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) {
+      const up = y / (LH - 1);
+      let c = this.three(sky, clamp(up + 0.16 * (this.swell(x, y) - 0.5)));
+      if (low) c = mix(c, sky[2], 0.55 * low * (0.5 + 0.5 * Math.cos(2 * Math.PI * wrapDx(x, sx) / LW)) * Math.pow(1 - up, 0.7));
+      const i = (x + y * LW) * 3; this.buf[i] = c[0]; this.buf[i + 1] = c[1]; this.buf[i + 2] = c[2];
     }
   }
-
 
   // A frame from the real lamp (16 x 32 RGB bytes, row 0 = bottom).
   // Frames arrive every 0.1-1 s; blend from what is on screen to the newest one
   // over the measured gap, so the picture moves smoothly in step with the lamp.
   // Party: a sketch of the sound effects, with pretend music (124 beats a minute).
   // The real lamp listens to its microphone; with a live picture the app shows that instead.
-  party(dt, style) {
+  party(dt) {
     const th = THEMES[this.theme], t = this.t;
     const bt = t * 124 / 60, ph = bt % 1;
     const beat = Math.floor(bt) !== this.lastBeat; this.lastBeat = Math.floor(bt);
     const level = 0.35 + 0.55 * Math.exp(-ph * 4) + 0.1 * Math.sin(t * 7.3);
-    if (!this.pb) { this.pb = { h: new Float32Array(LW), pk: new Float32Array(LW), kick: new Float32Array(LW), rings: [], n: 0 }; }
+    if (!this.pb) { this.pb = { h: new Float32Array(LW), pk: new Float32Array(LW), kick: new Float32Array(LW) }; }
     const P = this.pb;
-    if (style === "lava") {
-      this.lava(dt * (1 + 3 * level), th);
-      if (beat) for (const b of this.blobs) if (b.up) b.v = Math.min(4, b.v + 0.4);
-      for (let y = 0; y < 8; y++) for (let x = 0; x < LW; x++) this.add(x, y, th.core, level * 0.35 * Math.exp(-y / 6));
-      return;
-    }
     for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) this.put(x, y, th.bg.map(v => v * (0.12 + 0.25 * Math.exp(-y / 3))));
-    if (style === "rings") {
-      if (beat) P.rings.push({ h: -1, v: 12 + 14 * level, tilt: 1 + 2 * this.rng(), p: this.rng() * 6.28, c: (P.n++) % 2 });
-      P.rings = P.rings.filter(r => (r.h += r.v * dt) < LH + 4);
-      for (const r of P.rings) for (let x = 0; x < LW; x++) {
-        const h = r.h + r.tilt * Math.sin(6.283 * x / LW + r.p);
-        for (let y = Math.floor(h - 1.3); y <= Math.ceil(h + 1.3); y++) this.put(x, y, r.c ? th.core : th.edge, clamp(1 - Math.abs(y - h) / 1.3) * (1 - 0.5 * r.h / LH));
-      }
-      return;
-    }
     for (let x = 0; x < LW; x++) {                 // bars
       if (beat) P.kick[x] += 0.1 + 0.35 * this.rng();
       P.kick[x] *= Math.exp(-dt * 4);
@@ -532,7 +534,7 @@ class Lamp {
     else if (s === "live") this.liveFrame();
     else if (s.startsWith("weather:")) this.weather(dt, s.slice(8));
     else if (s.startsWith("ny:")) this.newYear(dt, s.slice(3));
-    else if (s.startsWith("party:")) this.party(dt, s.slice(6));
+    else if (s === "party") this.party(dt);
     else if (s.startsWith("alarm:")) this.alarm(dt, s.slice(6));
     this.draw();
     requestAnimationFrame(this.loop);
@@ -629,4 +631,22 @@ function skyPositions(lat, lon, ms) {
   const elong = Math.acos(Math.cos(moonLat) * Math.cos(moonLon - sunLon));
   return { sun: place(sunLon, 0), moon: place(moonLon, moonLat), lit: (1 - Math.cos(elong)) / 2 };
 }
-function skyXY(alt, az) { return [(az / 360 * LW) % LW, alt > 0 ? 2.3 + 26 * Math.pow(alt / 90, 0.6) : 2.3 + alt / 3]; }
+// How far north the sun stands (degrees), and the day's colours (displays.py).
+function sunDeclination(ms) {
+  const d = new Date(ms), day = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(d.getFullYear(), 0, 1)) / 864e5) + 1;
+  return 23.44 * Math.sin(2 * Math.PI / 365 * (day - 81));
+}
+function dayColours(alt, az, noonAlt) {
+  if (alt > 0) alt *= clamp(28 / Math.max(noonAlt, 1), 1, 3);
+  const am = skyStops(SKY_MORNING, alt), pm = skyStops(SKY_EVENING, alt), k = smooth(-0.4, 0.4, Math.sin(az * Math.PI / 180));
+  return am.map((c, i) => mix(pm[i], c, k));
+}
+function skyStops(stops, alt) {
+  const last = stops.length - 1;
+  if (alt <= stops[0][0]) return stops[0].slice(1);
+  for (let i = 0; i < last; i++) if (alt <= stops[i + 1][0]) {
+    const k = (alt - stops[i][0]) / (stops[i + 1][0] - stops[i][0]);
+    return [1, 2, 3].map(j => mix(stops[i][j], stops[i + 1][j], k));
+  }
+  return stops[last].slice(1);
+}
