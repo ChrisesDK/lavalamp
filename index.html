@@ -113,9 +113,12 @@
   .wheel button { position: absolute; width: 26px; height: 26px; margin: -13px; padding: 0; border: 2px solid #fff; border-radius: 50%; font: 700 .8rem/1 system-ui, sans-serif;
     box-shadow: 0 1px 5px rgba(0,0,0,.6); cursor: grab; touch-action: none; }
   .wheel button[aria-current="true"] { width: 36px; height: 36px; margin: -18px; border-width: 3px; z-index: 1; font-size: 1rem; }
-  .code { display: flex; align-items: center; justify-content: space-between; gap: 1rem; color: var(--muted); }
-  .code input { width: 8.2rem; text-align: center; font: 1rem ui-monospace, Consolas, monospace; text-transform: uppercase; }
-  .code input[aria-invalid="true"] { border-color: var(--bad); }
+  #mix-sheet { background: rgba(0,0,0,.25); }                    /* the lamp above shows the colours live */
+  #mix-sheet .box { width: min(420px, 100%); } #mix-sheet h2 { text-align: center; margin: 0; }
+  .code { display: block; width: 8.5rem; margin: 0 auto; text-align: center; letter-spacing: .04em; text-transform: uppercase; }
+  .code[aria-invalid="true"] { border-color: var(--bad) !important; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; margin-top: 1.2rem; }
+  .pair .btn { justify-content: center; min-height: 48px; }
   .swatches button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
   .swatches button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px var(--bg) inset; }
   input[type="range"] { accent-color: var(--lava); flex: 1; max-width: 300px; }
@@ -184,7 +187,6 @@
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   .seg button { font: inherit; font-size: .85rem; background: none; border: 0; color: var(--muted); padding: .3rem .7rem; cursor: pointer; }
   .seg button[aria-pressed="true"] { background: var(--panel-2); color: var(--text); }
-  .seg.wide { display: flex; } .seg.wide button { flex: 1; min-height: 42px; font-size: 1rem; } .seg.wide button[aria-pressed="true"] { background: var(--line); font-weight: 600; }
   .chart { position: relative; margin-top: .8rem; }
   .chart h3 { font-size: .9rem; margin: 0 0 .2rem; font-weight: 600; }
   .chart svg { display: block; width: 100%; height: 140px; overflow: visible; }
@@ -456,10 +458,9 @@
 <div class="sheet" id="mix-sheet" hidden>
   <div class="box" role="dialog" aria-modal="true" aria-labelledby="mix-h">
     <h2 id="mix-h">Custom colours</h2>
-    <div class="seg wide" role="group" aria-label="Colour to change"><button>Colour 1</button><button>Colour 2</button></div>
     <div class="wheel" id="wheel"><button role="slider" aria-label="Colour 1">1</button><button role="slider" aria-label="Colour 2">2</button></div>
-    <label class="code"><span id="mix-hint">Colour code</span><input type="text" id="mix-code" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
-    <div class="row"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mix-ok">Confirm</button></div>
+    <input class="code" type="text" id="mix-code" maxlength="7" placeholder="#FF4D00" aria-label="Colour code" title="Colour code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <div class="pair"><button class="btn" id="mix-no">Cancel</button><button class="btn primary" id="mix-ok">Confirm</button></div>
   </div>
 </div>
 <div class="sheet" id="help-sheet" hidden>
@@ -935,7 +936,7 @@ async function refresh() {
   if (!r.ok) return;
   status = r;
   const mode = r.mode === "aquarium" ? "aquarium" : r.group === "lamp" ? "lava" : r.group === "party" ? "party" : r.view;
-  markMode(mode); if (r.mix) showMix(r.mix);
+  markMode(mode); if (r.mix && !before) showMix(r.mix);
   markTheme(r.theme); showColours(mode);
   micShow(r);
   if (document.activeElement !== $("#bright")) { $("#bright").value = r.settings.brightness; showBright(); }
@@ -1016,8 +1017,9 @@ function showMix([a, b]) {
 }
 showMix(THEMES[THEMES.length - 1].mix);
 // The colour wheel. Direction = hue, distance from the middle = strength.
-// Works on a copy: nothing changes on the lamp before Confirm.
-const wheel = $("#wheel"), knobs = [...wheel.children], segs = [...$$("#mix-sheet .seg button")], code = $("#mix-code");
+// The lamp follows live. Confirm saves; Cancel brings the old colours back.
+const wheel = $("#wheel"), knobs = [...wheel.children], code = $("#mix-code");
+let before = null;                             // the colours when the wheel opened; null = closed
 let draft = [], cur = 0;                       // draft: two of { h: 0..360, s: 0..1, hex }
 const toHex = (h, s) => "#" + [5, 3, 1].map(n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, "0"); }).join("");
 const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
@@ -1026,23 +1028,44 @@ function fromHex(hex) {
   const h = !d ? 0 : top === r ? (g - b) / d : top === g ? 2 + (b - r) / d : 4 + (r - g) / d;
   return { h: (h * 60 + 360) % 360, s: top ? d / top : 0, hex };
 }
-function codeOk(ok) { code.setAttribute("aria-invalid", !ok); $("#mix-ok").disabled = !ok; $("#mix-hint").textContent = ok ? "Colour code" : "Use a code like #FF4D00"; }
+function codeOk(ok) { code.setAttribute("aria-invalid", !ok); $("#mix-ok").disabled = !ok; }
 function drawMix(typing) {
   draft.forEach((c, i) => {
     const k = knobs[i], a = c.h * Math.PI / 180, [r, g, b] = rgbOf(c.hex);
     k.style.left = 50 + 50 * c.s * Math.sin(a) + "%"; k.style.top = 50 - 50 * c.s * Math.cos(a) + "%";
     k.style.background = c.hex; k.style.color = r * .3 + g * .59 + b * .11 > 140 ? "#000" : "#fff";
-    k.setAttribute("aria-current", i === cur); segs[i].setAttribute("aria-pressed", i === cur);
+    k.setAttribute("aria-current", i === cur);
     k.setAttribute("aria-valuemin", 0); k.setAttribute("aria-valuemax", 360); k.setAttribute("aria-valuenow", Math.round(c.h)); k.setAttribute("aria-valuetext", c.hex);
   });
   if (!typing) { code.value = draft[cur].hex.toUpperCase(); codeOk(true); }
 }
-function pickColour(h, s) { draft[cur] = { h, s, hex: toHex(h, s) }; drawMix(); }
-function openMix() {
-  draft = THEMES[THEMES.length - 1].mix.map(fromHex); cur = 0; drawMix();
-  $("#mix-sheet").hidden = false; segs[0].focus({ preventScroll: true });
+function pickColour(h, s) { draft[cur] = { h, s, hex: toHex(h, s) }; drawMix(); tryMix(); }
+// Show the colours on the lamp while you drag: one message at a time, always the
+// newest, at most ~10 a second. The lamp doesn't save these.
+let sending = null, waiting = false;
+function tryMix() {
+  showMix(draft.map(c => c.hex)); waiting = true;
+  sending ??= (async () => {
+    while (waiting) { waiting = false; await call({ cmd: "set", mix: draft.map(c => c.hex) }); await new Promise(r => setTimeout(r, 90)); }
+    sending = null;
+  })();
 }
-segs.forEach((b, i) => b.onclick = () => { cur = i; drawMix(); });
+setInterval(() => { if (before) tryMix(); }, 20000);             // still choosing: otherwise the lamp goes back by itself
+async function confirmMix() {
+  waiting = false; await sending;
+  const mix = draft.map(c => c.hex), r = await call({ cmd: "settings", settings: { mix } });
+  if (!r.ok) return toast("Couldn't save the colours. Try again.");
+  before = null; $("#mix-sheet").hidden = true; sw.querySelector(".custom").focus({ preventScroll: true }); refresh();
+}
+async function cancelMix() {
+  if (!before) return;
+  showMix(before); before = null; waiting = false; $("#mix-sheet").hidden = true;
+  await sending; await call({ cmd: "set", mix: null }); refresh();
+}
+function openMix() {
+  before = THEMES[THEMES.length - 1].mix; draft = before.map(fromHex); cur = 0; drawMix();
+  $("#mix-sheet").hidden = false; knobs[0].focus({ preventScroll: true });
+}
 const dragTo = e => {
   const q = wheel.getBoundingClientRect(), x = (e.clientX - q.left) / q.width * 2 - 1, y = (e.clientY - q.top) / q.height * 2 - 1;
   pickColour((Math.atan2(x, -y) * 180 / Math.PI + 360) % 360, Math.min(1, Math.hypot(x, y)));
@@ -1068,17 +1091,13 @@ code.oninput = () => {
   if (/^[0-9a-f]{3}$/i.test(v)) v = [...v].map(c => c + c).join("");
   const ok = /^[0-9a-f]{6}$/i.test(v);
   codeOk(ok);
-  if (ok) { draft[cur] = fromHex("#" + v.toLowerCase()); drawMix(true); }
+  if (ok) { draft[cur] = fromHex("#" + v.toLowerCase()); drawMix(true); tryMix(); }
 };
 code.onkeydown = e => { if (e.key === "Enter") $("#mix-ok").click(); };
-$("#mix-ok").onclick = async () => {
-  const mix = draft.map(c => c.hex), b = $("#mix-ok");
-  b.disabled = true;
-  const r = await call({ cmd: "settings", settings: { mix } });
-  b.disabled = false;
-  if (!r.ok) return toast("Couldn't save the colours. Try again.");
-  $("#mix-sheet").hidden = true; showMix(mix); sw.querySelector(".custom").focus({ preventScroll: true }); refresh();
-};
+$("#mix-ok").onclick = confirmMix;
+$("#mix-no").onclick = cancelMix;
+$("#mix-sheet").onclick = e => { if (e.target.id === "mix-sheet") cancelMix(); };
+addEventListener("keydown", e => { if (e.key === "Escape") cancelMix(); });
 const showBright = () => { const v = +$("#bright").value; $("#bright").setAttribute("aria-valuetext", v + " percent"); sim.brightness = 0.35 + 0.65 * v / 15; };
 $("#bright").oninput = showBright;
 $("#bright").onchange = () => call({ cmd: "set", brightness: +$("#bright").value });
